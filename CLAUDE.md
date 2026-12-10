@@ -1,3 +1,12 @@
+## Git workflow
+
+Work directly on `main`. Don't create branches or pull requests.
+
+- Before committing, run `bun run typecheck` and `bun run test`.
+- After pushing, check the `compat` CI run. If something fails, fix it forward with a new commit on `main`.
+
+## Bun
+
 Default to using Bun instead of Node.js.
 
 - Use `bun <file>` instead of `node <file>` or `ts-node <file>`
