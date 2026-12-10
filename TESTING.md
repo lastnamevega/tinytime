@@ -55,6 +55,20 @@ Exit codes: `0` success, `1` nothing to do (such as `tt pause` with no timer) or
 
 ---
 
+## Use a scratch data folder
+
+`tt` saves real data. To experiment without mixing test entries into it, set `TT_DATA_DIR` to a new, empty folder. This affects only the current terminal session.
+
+| Shell | Start using a scratch folder | Go back to your real data |
+|---|---|---|
+| fish | `set -gx TT_DATA_DIR (mktemp -d)` | `set -e TT_DATA_DIR` |
+| bash | `export TT_DATA_DIR=$(mktemp -d)` | `unset TT_DATA_DIR` |
+| PowerShell | `$env:TT_DATA_DIR = "$env:TEMP\tt-test-$(Get-Random)"` | `Remove-Item Env:TT_DATA_DIR` |
+
+Opening a new terminal also goes back to your real data. To check which folder is in use, look at the `data file` row in `tt doctor`.
+
+---
+
 ## 0. Build and copy
 
 On the Linux machine:
@@ -73,6 +87,13 @@ Copy the matching file to each computer and rename it to `tt` (or `tt.exe`):
 | Linux x64 | `dist/tt-linux-x64` |
 | Mac, Apple Silicon (`uname -m` prints `arm64`) | `dist/tt-darwin-arm64` |
 | Windows 11 x64 | `dist/tt-windows-x64.exe` |
+
+Or download an executable that CI built (kept for 14 days). Get the run ID from the first command:
+
+```sh
+gh run list -R lastnamevega/tinytime --branch main --limit 5
+gh run download <run-id> -R lastnamevega/tinytime -n tt-windows-x64   # or tt-linux-x64, tt-darwin-arm64
+```
 
 `build:all` also produces `tt-linux-arm64`, `tt-darwin-x64` (Intel Mac), and `tt-windows-arm64.exe`. Those platforms aren't supported and aren't tested.
 
@@ -148,13 +169,7 @@ Run this matrix. Required cells are marked **R**. The others are useful but not 
 
 Also note the terminal app you used (GNOME Terminal, iTerm2, Terminal.app, Windows Terminal…).
 
-For each required cell, point `TT_DATA_DIR` at a new, empty folder, then run these cases in order:
-
-```sh
-set -x TT_DATA_DIR (mktemp -d)                  # fish
-export TT_DATA_DIR=$(mktemp -d)                 # bash
-$env:TT_DATA_DIR = "$env:TEMP\tt-test-$(Get-Random)"   # PowerShell
-```
+For each required cell, switch to a new [scratch data folder](#use-a-scratch-data-folder), then run these cases in order:
 
 | # | Steps | Expected |
 |---|---|---|
@@ -261,6 +276,24 @@ P1 feel test           ☐             ☐              ☐
 P2 glyph encoding      ☐             ☐              ☐  fix needed? ☐
 Notes:
 ```
+
+## 6. Phase 3: track a real day
+
+This is the last "Done when" item for Phase 3. Use your real data folder, not a scratch one, and keep Toggl running alongside: `tt` can't fix mistakes until Phase 4 or show reports until Phase 5.
+
+Over a full workday, do each of these at least once:
+
+| # | Step | Expected |
+|---|---|---|
+| D1 | `tt start` with a new task | The timer starts |
+| D2 | `tt start` with a recent task while another is running | The running task is paused and the new one starts |
+| D3 | `tt pause`, then `tt resume` later | The same task continues, and the break isn't counted |
+| D4 | `tt resume` with several paused tasks | A list appears, most recent first |
+| D5 | `tt stop` with a timer running | The task is marked done |
+| D6 | `tt stop` with no timer running and at least one paused task | It offers the paused tasks, and the chosen one is marked done without adding time |
+| D7 | `tt status` a few times during the day | The task and its total time match Toggl |
+
+Note anything wrong, confusing, or slow, including wording and extra keypresses.
 
 ## Go/no-go
 
