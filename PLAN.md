@@ -1,0 +1,179 @@
+# TinyTime: Design and Implementation Plan
+
+TinyTime is a personal time-tracking CLI that replaces Toggl for one user. The executable is `tt`.
+
+**Status:** Phase 1 spike built. Linux passes the automated tests, and Windows 11 passed manual testing. macOS is untested and will be covered by CI in Phase 2.
+
+## Goals
+
+- Make starting a task fast: clone a recent one or type a name, with the project and date filled in.
+- Update task status automatically when pausing or stopping.
+- Make forgotten or wrong timestamps easy to fix.
+- Show time per task and per project for any date range.
+- Work offline on Linux, Windows, and macOS, with data shared between computers.
+- Stay small enough for one person to maintain easily.
+
+**Not included:** accounts, multiple users, a server, billing, tags, or importing Toggl history.
+
+## Stack
+
+| Piece | Choice |
+|---|---|
+| Language and runtime | TypeScript on Bun |
+| Distribution | One compiled executable per OS (`bun build --compile`), built on Linux |
+| Supported platforms | Linux x64, Windows 11 x64, macOS on Apple Silicon (arm64) |
+| CI | GitHub Actions in a public GitHub repository |
+| Interactive menus | `@clack/prompts` |
+| Tests | `bun test` |
+| Storage | Append-only JSONL files in a Dropbox folder |
+
+Go is the fallback if phases 1 and 2 show that Bun executables don't work well enough.
+
+## Commands
+
+| Command | Behavior |
+|---|---|
+| `tt start` | Shows the 5 most recent tasks to clone, or accepts a new name. Preselects the most recent project, then starts the timer. |
+| `tt pause` | Stops the clock and sets the task to in progress. |
+| `tt resume` | Continues a paused task. |
+| `tt stop` | Stops the clock and sets the task to done. |
+| `tt status` | Shows the current task and its elapsed time. |
+| `tt edit` | Changes a task's name, project, status, or session timestamps, or deletes a mistake. |
+| `tt report` | Shows time per task and per project for a date range. |
+| `tt prompt` | Prints the current task and elapsed time for use in a shell prompt. |
+
+The first run asks for the synced folder and a unique name for the computer. These settings are stored locally, outside the synced folder.
+
+### Rules
+
+- Only one timer runs at a time. Starting or resuming a task pauses the one that's running.
+- Cloning creates a **new task** with the same name and project. Resuming continues the **original task**.
+- A task's date comes from its session start times, so it never needs to be entered.
+- If no timer is running, `tt stop` offers the paused tasks, so one can be marked done without resuming it.
+- If several tasks are paused, `tt resume` shows a list, most recent first.
+
+### Reports
+
+| Command | Dates covered |
+|---|---|
+| `tt report` | Asks for start and end dates, both prefilled with today |
+| `tt report --from 2026-10-01 --to 2026-12-31` | Exactly those dates |
+| `tt report --from 2026-01-01` | That date through today |
+| `tt report --to 2026-12-31` | First entry through that date |
+
+- Both the first and last day are included.
+- Clearing the start date in the interactive form reports from the first entry.
+- Every report prints its exact date range at the top.
+- Sessions that cross either end of the range count only the part inside it.
+- A running timer counts time up to now, and its task is marked as running.
+
+## Data
+
+A **task** has a name, project, status, and one or more **sessions**. Each session has a start time and an end time; a running session has no end time. Pausing ends the current session, and resuming adds a new one.
+
+Example record (one line in the file, expanded here for readability):
+
+```json
+{
+  "id": "a unique ID",
+  "name": "ABC-123 Fix login redirect",
+  "project": "Website",
+  "status": "in_progress",
+  "sessions": [
+    { "start": "2026-12-10T14:00:00Z", "end": "2026-12-10T15:30:00Z" },
+    { "start": "2026-12-10T16:00:00Z", "end": null }
+  ],
+  "updatedAt": "2026-12-10T16:00:00Z",
+  "deleted": false
+}
+```
+
+Times are stored in UTC. They are displayed and entered in local time, and report days use local midnight.
+
+### Sync
+
+- Each computer writes only to its own file, such as `linux-desktop.jsonl`, and reads all of them. No file ever has two writers, which avoids Dropbox conflicts.
+- Every change appends a full copy of the task. The copy with the newest `updatedAt` wins.
+- Deleting a task appends a copy marked `deleted`.
+- An incomplete last line is ignored when reading, in case a file is only partly written.
+
+**Known limits**
+- If the same task is edited on two computers before they sync, the later edit wins. The earlier one remains in the log.
+- Choosing the newest copy relies on the computers' clocks being roughly correct.
+- If a timer is left running on one computer, another computer knows about it only after Dropbox syncs.
+
+**Dropbox setup:** keep the folder available offline on every computer, and check that the account's device limit covers them all.
+
+## Build order
+
+### Phase 1: Test the risky parts
+
+Build a trivial executable with one menu and run it on all three OSes.
+
+**Done when:**
+- It runs on Linux, Windows, and macOS. macOS may need local signing.
+- Menus work in fish, bash, and PowerShell.
+- Startup is fast enough that calling it from a prompt causes no noticeable delay.
+
+If any of these can't be solved reasonably, switch to Go before continuing.
+
+**Results so far:** Linux passes the automated tests, with a `tt prompt` startup of about 9 ms median. Windows 11 passed the main manual checks in [TESTING.md](TESTING.md). In PowerShell 5.1, startup was 12–13 ms for both median and p95, and the ▶ glyph needed no encoding fix. There's no Mac available for hands-on testing, so Phase 2 covers macOS in CI.
+
+### Phase 2: Repository and CI
+
+Put the project in a public GitHub repository. Add one GitHub Actions workflow (`.github/workflows/compat.yml`) that checks every supported platform. Standard GitHub-hosted runners are free with no minute limit in public repositories, macOS included.
+
+Workflow outline:
+
+1. **Build (Linux x64):** type check, unit tests, then cross-compile the three supported executables. Upload them as workflow artifacts.
+2. **Native tests (`ubuntu-latest`, `windows-latest`, `macos-latest`):** `bun test` from source, a native `bun run build`, then the end-to-end tests again against that build.
+3. **Shipped-executable tests (same three runners):** download the executable built on Linux in step 1 and test it as it would be shipped:
+   - smoke checks, plus the end-to-end tests with `TT_BIN`, including the PTY menu tests on Linux and macOS;
+   - on macOS, `codesign --verify`, and whether the file runs as is or needs `codesign --sign -`;
+   - `tt prompt` from fish, bash, and PowerShell 7, plus Windows PowerShell 5.1 on Windows, with the output checked for the ▶ glyph (catches encoding problems);
+   - `tt bench 50` results in the job summary. Runner timings are noisy, so treat them as rough.
+
+Runs on every push and pull request, and can be started by hand.
+
+**What CI can't cover on macOS:** Gatekeeper's quarantine warning, how the menu looks in Terminal.app or iTerm2, resizing, and the prompt "feel" test. Hands-on testing on a Mac, when one is available, closes these gaps. None of them should decide Bun versus Go.
+
+**Done when:**
+- The workflow passes on all three platforms.
+- The macOS signing question is answered and recorded in [TESTING.md](TESTING.md). If ad-hoc signing is needed, the build or install steps do it.
+- macOS meets the Phase 1 criteria that CI can check: it runs, the PTY menu tests pass, and startup is fast. If it can't, switch to Go before continuing.
+
+### Phase 3: Core tracking
+
+Build storage, merging, and time calculations, then `start`, `pause`, `resume`, `stop`, and `status`. Use a local folder for data at this stage.
+
+**Done when:** a full day's tasks can be tracked live, and tests cover merging, deletions, incomplete lines, multiple sessions, and the one-timer rule.
+
+### Phase 4: Corrections
+
+Build `edit`, including deletion. Reject sessions that end before they start.
+
+**Done when:** any mistake can be fixed without opening the data files. **TinyTime can replace Toggl from here.**
+
+### Phase 5: Reports
+
+Build `report` with the interactive form and the `--from` and `--to` options.
+
+**Done when:** totals are correct per task and per project, with tests for inclusive dates, sessions crossing midnight, and daylight saving changes.
+
+### Phase 6: Multiple computers and prompt
+
+Build first-run setup and `prompt`, move the data to Dropbox, and install `tt` on each computer. Add prompt integration for fish, bash, and PowerShell. The time updates when the prompt redraws, not every second.
+
+**Done when:** a task logged on one computer appears in reports on the others, and the prompt works in all three shells. **This completes the MVP.**
+
+## After the MVP
+
+In rough priority order:
+
+1. `--at` and `--ago` for forgotten timers, such as `tt start --at 9:15` or `tt stop --ago 20m`
+2. Warnings for timers that have run suspiciously long
+3. Shell completions
+4. CSV export
+5. A local web view
+
+Date shortcuts such as `--from monday` are worth adding if typing report dates gets tedious.

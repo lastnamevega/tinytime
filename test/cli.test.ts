@@ -1,0 +1,57 @@
+import { describe, expect, test } from "bun:test";
+import { DEFAULT_BENCH_RUNS, formatElapsed, parseArgs, summarize } from "../src/cli";
+
+describe("parseArgs", () => {
+  test("no args and 'menu' open the menu", () => {
+    expect(parseArgs([])).toEqual({ kind: "menu" });
+    expect(parseArgs(["menu"])).toEqual({ kind: "menu" });
+  });
+
+  test("simple commands", () => {
+    expect(parseArgs(["prompt"])).toEqual({ kind: "prompt" });
+    expect(parseArgs(["doctor"])).toEqual({ kind: "doctor" });
+    for (const v of ["-v", "--version", "version"]) expect(parseArgs([v])).toEqual({ kind: "version" });
+    for (const h of ["-h", "--help", "help"]) expect(parseArgs([h])).toEqual({ kind: "help" });
+  });
+
+  test("bench runs", () => {
+    expect(parseArgs(["bench"])).toEqual({ kind: "bench", runs: DEFAULT_BENCH_RUNS });
+    expect(parseArgs(["bench", "5"])).toEqual({ kind: "bench", runs: 5 });
+    for (const bad of ["0", "-1", "1.5", "abc", "1001"]) {
+      expect(parseArgs(["bench", bad]).kind).toBe("error");
+    }
+  });
+
+  test("unknown command is an error", () => {
+    expect(parseArgs(["nope"]).kind).toBe("error");
+  });
+});
+
+describe("formatElapsed", () => {
+  test("formats as H:MM", () => {
+    expect(formatElapsed(0)).toBe("0:00");
+    expect(formatElapsed(59_999)).toBe("0:00");
+    expect(formatElapsed(83 * 60_000)).toBe("1:23");
+    expect(formatElapsed(25 * 3_600_000 + 5 * 60_000)).toBe("25:05");
+  });
+
+  test("clamps negative durations (clock skew) to zero", () => {
+    expect(formatElapsed(-5_000)).toBe("0:00");
+  });
+});
+
+describe("summarize", () => {
+  test("odd and even sample counts", () => {
+    expect(summarize([3, 1, 2])).toEqual({ runs: 3, min: 1, median: 2, p95: 3, max: 3 });
+    expect(summarize([4, 1, 3, 2]).median).toBe(2.5);
+  });
+
+  test("p95 of 20 samples is the 19th smallest", () => {
+    const s = Array.from({ length: 20 }, (_, i) => i + 1);
+    expect(summarize(s).p95).toBe(19);
+  });
+
+  test("rejects empty input", () => {
+    expect(() => summarize([])).toThrow();
+  });
+});

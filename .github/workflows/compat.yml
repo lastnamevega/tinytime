@@ -1,0 +1,187 @@
+# Phase 2 compatibility checks (PLAN.md, "Phase 2: Repository and CI").
+#
+#   build    Linux x64: type check, unit tests, cross-compile the three
+#            supported executables and upload them.
+#   native   Each OS: tests from source, a native build, and the end-to-end
+#            tests against that build.
+#   shipped  Each OS: the executable built on Linux, tested as it ships:
+#            macOS signing, smoke checks, end-to-end (PTY) tests, `tt prompt`
+#            from every shell, and `tt bench 50` in the job summary.
+
+name: compat
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUN_VERSION: 1.4.5
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build (Linux x64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - name: Type check
+        run: bun run typecheck
+      - name: Unit and end-to-end tests (source)
+        run: bun test
+      - name: Cross-compile the supported executables
+        run: bun run build:supported
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tt-linux-x64
+          path: dist/tt-linux-x64
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tt-darwin-arm64
+          path: dist/tt-darwin-arm64
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tt-windows-x64
+          path: dist/tt-windows-x64.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  native:
+    name: Native (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - name: Unit and end-to-end tests (source)
+        run: bun test
+      - name: Native build
+        run: bun run build
+      - name: End-to-end tests (native build)
+        run: bun test test/exe.test.ts
+        env:
+          TT_BIN: dist/tt${{ runner.os == 'Windows' && '.exe' || '' }}
+
+  shipped:
+    name: Shipped (${{ matrix.artifact }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, artifact: tt-linux-x64, file: tt-linux-x64, platform: linux-x64 }
+          - { os: macos-latest, artifact: tt-darwin-arm64, file: tt-darwin-arm64, platform: darwin-arm64 }
+          - { os: windows-latest, artifact: tt-windows-x64, file: tt-windows-x64.exe, platform: win32-x64 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.artifact }}
+          path: shipped
+
+      # Artifacts don't keep the executable bit; a real install sets it too.
+      - name: Install tt on PATH
+        run: |
+          exe=""; [ "$RUNNER_OS" = Windows ] && exe=".exe"
+          dir="$RUNNER_TEMP/ttbin"
+          [ "$RUNNER_OS" = Windows ] && dir="$(cygpath -u "$RUNNER_TEMP")/ttbin"
+          mkdir -p "$dir"
+          cp "shipped/${{ matrix.file }}" "$dir/tt$exe"
+          chmod +x "$dir/tt$exe"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cygpath -w "$dir" >>"$GITHUB_PATH"
+            echo "TT_BIN=$(cygpath -w "$dir/tt$exe")" >>"$GITHUB_ENV"
+          else
+            echo "$dir" >>"$GITHUB_PATH"
+            echo "TT_BIN=$dir/tt" >>"$GITHUB_ENV"
+          fi
+
+      # Must run before anything else executes tt: it checks whether the file
+      # runs as is, and signs it ad hoc if it doesn't.
+      - name: macOS signing
+        if: runner.os == 'macOS'
+        run: scripts/ci/macos-signing.sh "$TT_BIN"
+
+      - name: Smoke checks (S1-S5)
+        run: scripts/ci/smoke.sh "$TT_BIN" ${{ matrix.platform }}
+
+      - name: End-to-end tests (PTY menu tests on Linux and macOS)
+        run: bun test test/exe.test.ts
+
+      - name: Install fish
+        if: runner.os != 'Windows'
+        run: |
+          command -v fish >/dev/null && exit 0
+          if [ "$RUNNER_OS" = macOS ]; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install fish
+          else
+            sudo apt-get update -q && sudo apt-get install -yq fish
+          fi
+
+      - name: tt prompt from bash and fish
+        run: scripts/ci/check-prompt-posix.sh
+
+      - name: tt prompt from PowerShell 7
+        shell: pwsh
+        run: ./scripts/ci/check-prompt.ps1
+
+      - name: tt prompt from Windows PowerShell 5.1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\scripts\ci\check-prompt.ps1
+
+      - name: tt bench 50 and tt doctor (job summary)
+        run: |
+          bench=$(tt bench 50)
+          echo "$bench"
+          doctor=$(tt doctor)
+          echo "$doctor"
+          {
+            echo "### ${{ matrix.platform }}: tt bench 50"
+            echo
+            echo "Runner timings are noisy; treat these as rough."
+            echo
+            echo '```'
+            echo "$bench"
+            echo '```'
+            echo
+            echo '<details><summary>tt doctor</summary>'
+            echo
+            echo '```'
+            echo "$doctor"
+            echo '```'
+            echo
+            echo '</details>'
+          } >>"$GITHUB_STEP_SUMMARY"
