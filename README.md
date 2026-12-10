@@ -2,7 +2,27 @@
 
 A personal time-tracking CLI. Design and build order: [PLAN.md](PLAN.md).
 
-**Status:** Phases 1 and 2 are done. `tt` is still a trivial executable with one menu. It runs on Linux, macOS, and Windows, and CI checks all three on every push. See [TESTING.md](TESTING.md) for the cross-OS test plan.
+**Status:** Phases 1 to 3 are built: `tt` tracks time with `start`, `pause`, `resume`, `stop`, and `status`. Editing, reports, and syncing between computers come next. CI checks Linux, macOS, and Windows on every push. See [TESTING.md](TESTING.md) for the cross-OS test plan.
+
+## Use
+
+| Command | Behavior |
+|---|---|
+| `tt start` | Clone one of the 5 most recent tasks, or type a new name and choose a project. Pauses the running task. |
+| `tt pause` | Stop the clock; the task stays in progress |
+| `tt resume` | Continue a paused task. Shows a list if there are several. |
+| `tt stop` | Stop the clock and mark the task done. With no timer running, choose a paused task to mark done. |
+| `tt status` | Show the current task and its total time |
+
+Until Phase 6 adds setup, data is stored in a local folder, in a file named after the computer. `tt doctor` prints its location:
+
+| OS | Folder |
+|---|---|
+| Linux | `~/.local/share/tinytime` (or `$XDG_DATA_HOME/tinytime`) |
+| macOS | `~/Library/Application Support/tinytime/data` |
+| Windows | `%LOCALAPPDATA%\tinytime\data` |
+
+Set `TT_DATA_DIR` to use another folder, for example to try things out without touching your real data.
 
 ## Develop
 
@@ -12,6 +32,8 @@ bun run dev            # run from source (same as: bun src/index.ts)
 bun run test           # unit + end-to-end tests
 bun run typecheck
 ```
+
+All work happens directly on `main`, with no branches or pull requests. If CI fails after a push, fix it forward with another commit.
 
 ## Build
 
@@ -26,7 +48,10 @@ TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
 
 | Path | Contents |
 |---|---|
-| `src/index.ts` | Entry point and commands (`menu`, `prompt`, `doctor`, `bench`) |
+| `src/index.ts` | Entry point, `prompt`, `doctor`, and `bench` |
+| `src/commands.ts` | The tracking commands and their menus |
+| `src/tasks.ts` | Task model: merging, time calculations, and timer rules (pure functions) |
+| `src/store.ts` | Reading and appending the JSONL files |
 | `src/cli.ts` | Argument parsing and small pure helpers (no heavy imports) |
 | `scripts/build.ts` | `bun build --compile` wrapper for all targets |
 | `test/` | Unit tests and end-to-end tests (PTY-driven menu tests on Linux/macOS) |

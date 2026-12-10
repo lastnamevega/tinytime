@@ -2,12 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { DEFAULT_BENCH_RUNS, formatElapsed, parseArgs, summarize } from "../src/cli";
 
 describe("parseArgs", () => {
-  test("no args and 'menu' open the menu", () => {
-    expect(parseArgs([])).toEqual({ kind: "menu" });
-    expect(parseArgs(["menu"])).toEqual({ kind: "menu" });
+  test("tracking commands", () => {
+    for (const command of ["start", "pause", "resume", "stop", "status"] as const) {
+      expect(parseArgs([command])).toEqual({ kind: "track", command });
+      expect(parseArgs([command, "Some name"]).kind).toBe("error");
+    }
   });
 
   test("simple commands", () => {
+    expect(parseArgs([])).toEqual({ kind: "help" });
     expect(parseArgs(["prompt"])).toEqual({ kind: "prompt" });
     expect(parseArgs(["doctor"])).toEqual({ kind: "doctor" });
     for (const v of ["-v", "--version", "version"]) expect(parseArgs([v])).toEqual({ kind: "version" });

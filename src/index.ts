@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
-// TinyTime phase 1 spike. See PLAN.md "Phase 1: Test the risky parts".
+// TinyTime entry point. See PLAN.md.
 //
-// Only node:* builtins and ./cli are imported statically. @clack/prompts is
-// loaded with a dynamic import inside the menu, so `tt prompt` never
-// evaluates it.
+// Only node:* builtins and ./cli are imported statically. The tracking
+// commands and @clack/prompts are loaded with dynamic imports, so `tt prompt`
+// never evaluates them.
 
 import os from "node:os";
 import path from "node:path";
@@ -28,8 +28,8 @@ async function main(cmd: Command) {
       return runDoctor();
     case "bench":
       return runBench(cmd.runs);
-    case "menu":
-      return runMenu();
+    case "track":
+      return (await import("./commands")).runTracking(cmd.command);
     case "error":
       process.stderr.write(`tt: ${cmd.message}\n`);
       process.exitCode = 2;
@@ -89,7 +89,8 @@ function localConfigDir(): string {
   return path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "tinytime");
 }
 
-function runDoctor() {
+async function runDoctor() {
+  const { dataDir, ownFileName } = await import("./store");
   const env = process.env;
   const shellHint =
     process.platform === "win32"
@@ -116,6 +117,7 @@ function runDoctor() {
     ["time zone", Intl.DateTimeFormat().resolvedOptions().timeZone],
     ["local time", new Date().toString()],
     ["config dir", localConfigDir()],
+    ["data file", path.join(dataDir(), ownFileName())],
     ["unicode test", "▶ ✔ ✖ ● ○ │ └ — é ü"],
   ];
   const w = Math.max(...rows.map(([k]) => k.length));
@@ -134,79 +136,4 @@ function safe(fn: () => string): string {
   } catch {
     return "n/a";
   }
-}
-
-async function runMenu() {
-  if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    process.stderr.write("tt: the menu needs an interactive terminal (stdin and stdout must be a TTY)\n");
-    process.exitCode = 2;
-    return;
-  }
-
-  const p = await import("@clack/prompts");
-  const bail = (value: unknown): value is symbol => {
-    if (!p.isCancel(value)) return false;
-    p.cancel("Cancelled. Nothing was started.");
-    process.exitCode = 130;
-    return true;
-  };
-
-  p.intro(`tt ${pkg.version} — phase 1 menu test`);
-
-  // Mirrors the real `tt start`: 5 recent tasks to clone, or a new name.
-  const NEW = "__new__";
-  const recent = [
-    { name: "ABC-123 Fix login redirect", project: "Website" },
-    { name: "ABC-130 Café menu ünïcödé check", project: "Website" },
-    { name: "Weekly planning", project: "Admin" },
-    { name: "Code review", project: "Platform" },
-    { name: "Inbox", project: "Admin" },
-  ];
-  const choice = await p.select({
-    message: "Start which task?",
-    options: [
-      ...recent.map((t, i) => ({ value: String(i), label: t.name, hint: t.project })),
-      { value: NEW, label: "New task…" },
-    ],
-  });
-  if (bail(choice)) return;
-
-  let name: string;
-  let defaultProject: string;
-  if (choice === NEW) {
-    const typed = await p.text({
-      message: "Task name",
-      placeholder: "ABC-124 Something",
-      validate: (v) => (v && v.trim() ? undefined : "Name can't be empty"),
-    });
-    if (bail(typed)) return;
-    name = typed.trim();
-    defaultProject = recent[0]!.project;
-  } else {
-    const t = recent[Number(choice)]!;
-    name = t.name;
-    defaultProject = t.project;
-  }
-
-  const projects = [...new Set(recent.map((t) => t.project))];
-  const project = await p.select({
-    message: "Project",
-    initialValue: defaultProject,
-    options: projects.map((pr) => ({ value: pr, label: pr })),
-  });
-  if (bail(project)) return;
-
-  const ok = await p.confirm({ message: `Start "${name}" in ${project}?`, initialValue: true });
-  if (bail(ok)) return;
-  if (!ok) {
-    p.outro("Not started.");
-    return;
-  }
-
-  const s = p.spinner();
-  s.start("Starting timer");
-  await Bun.sleep(600);
-  s.stop("Timer started (not really — this is the phase 1 spike)");
-
-  p.outro(`▶ ${name} · ${project} · ${formatElapsed(0)}`);
 }

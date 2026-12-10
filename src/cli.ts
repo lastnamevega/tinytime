@@ -1,8 +1,10 @@
-// Phase 1 spike: argument routing. Kept free of heavy imports so the
+// Argument routing. Kept free of heavy imports so the
 // `prompt` path (called on every shell prompt redraw) stays fast.
 
+export type TrackingCommand = "start" | "pause" | "resume" | "stop" | "status";
+
 export type Command =
-  | { kind: "menu" }
+  | { kind: "track"; command: TrackingCommand }
   | { kind: "prompt" }
   | { kind: "doctor" }
   | { kind: "bench"; runs: number }
@@ -15,9 +17,14 @@ export const DEFAULT_BENCH_RUNS = 30;
 export function parseArgs(argv: string[]): Command {
   const [cmd, ...rest] = argv;
   switch (cmd) {
-    case undefined:
-    case "menu":
-      return { kind: "menu" };
+    case "start":
+    case "pause":
+    case "resume":
+    case "stop":
+    case "status":
+      // Reject rather than ignore: `tt start Some name` would look like it worked.
+      if (rest.length) return { kind: "error", message: `${cmd}: unexpected argument "${rest[0]}"` };
+      return { kind: "track", command: cmd };
     case "prompt":
       return { kind: "prompt" };
     case "doctor":
@@ -34,6 +41,7 @@ export function parseArgs(argv: string[]): Command {
     case "--version":
     case "version":
       return { kind: "version" };
+    case undefined:
     case "-h":
     case "--help":
     case "help":
@@ -43,12 +51,16 @@ export function parseArgs(argv: string[]): Command {
   }
 }
 
-export const HELP = `tt — TinyTime (phase 1 spike)
+export const HELP = `tt — TinyTime
 
 Usage:
-  tt               Open the interactive test menu
-  tt menu          Same as above
-  tt prompt        Print a sample prompt segment (startup-time test)
+  tt start         Start a new task, or clone a recent one
+  tt pause         Stop the clock; the task stays in progress
+  tt resume        Continue a paused task
+  tt stop          Stop the clock and mark the task done
+  tt status        Show the current task and its elapsed time
+
+  tt prompt        Print a sample prompt segment (not connected to your tasks yet)
   tt doctor        Print OS, shell, terminal and path diagnostics
   tt bench [runs]  Time "tt prompt" startup over N runs (default ${DEFAULT_BENCH_RUNS})
   tt --version     Print the version

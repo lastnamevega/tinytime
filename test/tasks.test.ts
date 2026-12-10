@@ -1,0 +1,227 @@
+import { describe, expect, test } from "bun:test";
+import {
+  byRecency,
+  cloneCandidates,
+  elapsedMs,
+  finishTask,
+  isPaused,
+  isRunning,
+  mergeRecords,
+  parseLog,
+  pausedTasks,
+  pauseRunning,
+  recentProjects,
+  resumeTask,
+  runningTasks,
+  startTask,
+  type Task,
+} from "../src/tasks";
+
+/** A time on the test day, e.g. at("09:30"). */
+const at = (hhmm: string) => new Date(`2026-12-10T${hhmm}:00.000Z`);
+const MIN = 60_000;
+
+/** sessions: ["09:00-10:00", "11:00-"], where a missing end means running. */
+function task(id: string, sessions: string[], extra: Partial<Task> = {}): Task {
+  const parsed = sessions.map((s) => {
+    const [start, end] = s.split("-");
+    return { start: at(start!).toISOString(), end: end ? at(end).toISOString() : null };
+  });
+  const last = parsed.at(-1);
+  return {
+    id,
+    name: `Task ${id}`,
+    project: "Website",
+    status: "in_progress",
+    sessions: parsed,
+    updatedAt: last?.end ?? last?.start ?? at("00:00").toISOString(),
+    deleted: false,
+    ...extra,
+  };
+}
+
+/** Appends changes to a log and merges it, as the store does. */
+const apply = (tasks: Task[], changes: Task[]) => mergeRecords([...tasks, ...changes]);
+const line = (t: Task) => JSON.stringify(t) + "\n";
+
+describe("parseLog", () => {
+  const a = task("a", ["09:00-10:00"]);
+  const b = task("b", ["10:00-"]);
+
+  test("reads every record, including CRLF and blank lines", () => {
+    expect(parseLog(line(a) + line(b))).toEqual({ records: [a, b], badLines: [] });
+    expect(parseLog(JSON.stringify(a) + "\r\n\r\n" + line(b))).toEqual({ records: [a, b], badLines: [] });
+    expect(parseLog("")).toEqual({ records: [], badLines: [] });
+  });
+
+  test("ignores an incomplete last line wherever it was cut", () => {
+    const full = JSON.stringify(b);
+    for (let cut = 1; cut < full.length; cut++) {
+      expect(parseLog(line(a) + full.slice(0, cut))).toEqual({ records: [a], badLines: [] });
+    }
+  });
+
+  test("keeps a complete last line that only lacks its newline", () => {
+    expect(parseLog(line(a) + JSON.stringify(b)).records).toEqual([a, b]);
+  });
+
+  test("skips and reports complete lines that aren't valid tasks", () => {
+    const bad = [
+      "{oops",
+      "null",
+      "42",
+      JSON.stringify({ ...a, updatedAt: "yesterday" }),
+      JSON.stringify({ ...a, status: "paused" }),
+      JSON.stringify({ ...a, sessions: [{ start: "x", end: null }] }),
+      JSON.stringify({ ...a, sessions: [null] }),
+    ];
+    const r = parseLog(line(a) + bad.join("\n") + "\n" + line(b));
+    expect(r.records).toEqual([a, b]);
+    expect(r.badLines).toEqual([2, 3, 4, 5, 6, 7, 8]);
+  });
+});
+
+describe("mergeRecords", () => {
+  const old = task("a", ["09:00-"], { updatedAt: "2026-12-10T09:00:00Z" });
+  const newer = task("a", ["09:00-10:00"], { updatedAt: "2026-12-10T10:00:00Z" });
+
+  test("the newest updatedAt wins in any order", () => {
+    expect(mergeRecords([old, newer])).toEqual([newer]);
+    expect(mergeRecords([newer, old])).toEqual([newer]);
+  });
+
+  test("compares times, not strings ('…00Z' is older than '…00.500Z')", () => {
+    const later = { ...old, name: "later", updatedAt: "2026-12-10T09:00:00.500Z" };
+    expect(mergeRecords([later, old])).toEqual([later]);
+  });
+
+  test("the later record wins a tie", () => {
+    const tie = { ...old, name: "tie" };
+    expect(mergeRecords([old, tie])).toEqual([tie]);
+  });
+
+  test("a deleted task disappears, even when an older copy is read afterwards", () => {
+    const deleted = { ...newer, deleted: true, updatedAt: "2026-12-10T11:00:00Z" };
+    const other = task("b", ["10:00-"]);
+    expect(mergeRecords([deleted, old, newer, other])).toEqual([other]);
+  });
+
+  test("a deletion loses to a newer edit", () => {
+    expect(mergeRecords([{ ...old, deleted: true }, newer])).toEqual([newer]);
+  });
+});
+
+describe("elapsedMs", () => {
+  test("adds up multiple sessions and counts a running one up to now", () => {
+    const t = task("a", ["09:00-10:30", "11:00-11:15", "13:00-"]);
+    expect(elapsedMs(t, at("13:20"))).toBe((90 + 15 + 20) * MIN);
+  });
+
+  test("a session that starts in the future counts as zero, not negative", () => {
+    expect(elapsedMs(task("a", ["09:00-10:00", "12:00-"]), at("11:00"))).toBe(60 * MIN);
+  });
+});
+
+describe("lists", () => {
+  test("recency follows the last session, with a running task first", () => {
+    const tasks = [task("old", ["08:00-09:00"]), task("run", ["07:00-07:10", "09:30-"]), task("new", ["07:30-11:00"])];
+    expect(byRecency(tasks).map((t) => t.id)).toEqual(["run", "new", "old"]);
+  });
+
+  test("clone candidates: 5 at most, no repeats, and not the running task", () => {
+    const tasks = [
+      task("running", ["12:00-"]),
+      task("same as running", ["11:30-11:40"], { name: "Task running" }),
+      task("1", ["11:00-11:10"]),
+      task("1 again", ["10:50-10:55"], { name: "Task 1" }),
+      task("1 other project", ["10:40-10:45"], { name: "Task 1", project: "Admin" }),
+      ...["2", "3", "4", "5"].map((id, i) => task(id, [`0${9 - i}:00-0${9 - i}:10`], { status: "done" })),
+    ];
+    expect(cloneCandidates(tasks).map((t) => t.id)).toEqual(["1", "1 other project", "2", "3", "4"]);
+  });
+
+  test("projects, most recently used first", () => {
+    const tasks = [
+      task("a", ["08:00-09:00"], { project: "Admin" }),
+      task("b", ["09:00-10:00"]),
+      task("c", ["07:00-07:30"], { project: "Admin" }),
+    ];
+    expect(recentProjects(tasks)).toEqual(["Website", "Admin"]);
+  });
+});
+
+describe("one-timer rule", () => {
+  test("starting a task pauses the running one at the same moment", () => {
+    const before = [task("a", ["09:00-"])];
+    const changes = startTask(before, { name: "B", project: "Admin" }, at("10:00"));
+    expect(changes).toHaveLength(2);
+    expect(changes[0]).toEqual(task("a", ["09:00-10:00"]));
+    expect(changes[1]).toMatchObject({
+      name: "B",
+      project: "Admin",
+      status: "in_progress",
+      sessions: [{ start: at("10:00").toISOString(), end: null }],
+    });
+    expect(runningTasks(apply(before, changes)).map((t) => t.name)).toEqual(["B"]);
+  });
+
+  test("resuming a task pauses the running one", () => {
+    const before = [task("a", ["08:00-09:00"]), task("b", ["09:00-"])];
+    const after = apply(before, resumeTask(before, "a", at("10:00")));
+    expect(after.find((t) => t.id === "a")!.sessions).toEqual(task("a", ["08:00-09:00", "10:00-"]).sessions);
+    expect(runningTasks(after).map((t) => t.id)).toEqual(["a"]);
+    expect(pausedTasks(after).map((t) => t.id)).toEqual(["b"]);
+  });
+
+  test("two timers left running on two computers are both paused", () => {
+    const before = [task("a", ["08:00-"]), task("b", ["09:00-"])];
+    expect(runningTasks(before).map((t) => t.id)).toEqual(["b", "a"]);
+    const after = apply(before, startTask(before, { name: "C", project: "Admin" }, at("10:00")));
+    expect(runningTasks(after).map((t) => t.name)).toEqual(["C"]);
+  });
+});
+
+describe("actions", () => {
+  test("cloning makes a new task and leaves the original alone", () => {
+    const original = task("a", ["08:00-09:00"], { status: "done" });
+    const changes = startTask([original], original, at("10:00"));
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject({ name: original.name, project: original.project, status: "in_progress" });
+    expect(changes[0]!.id).not.toBe(original.id);
+    expect(changes[0]!.sessions).toHaveLength(1);
+  });
+
+  test("pausing keeps the task in progress; with nothing running it changes nothing", () => {
+    const [paused] = pauseRunning([task("a", ["09:00-"])], at("10:00"));
+    expect(isPaused(paused!)).toBe(true);
+    expect(pauseRunning([paused!], at("11:00"))).toEqual([]);
+  });
+
+  test("stopping a running task ends its session and marks it done", () => {
+    const [done] = finishTask([task("a", ["09:00-"])], "a", at("10:00"));
+    expect(done).toEqual(task("a", ["09:00-10:00"], { status: "done" }));
+  });
+
+  test("marking a paused task done doesn't change its sessions", () => {
+    const paused = task("a", ["09:00-10:00"]);
+    const [done] = finishTask([paused], "a", at("15:00"));
+    expect(done!.status).toBe("done");
+    expect(done!.sessions).toEqual(paused.sessions);
+  });
+
+  test("a task that changed meanwhile can't be resumed or finished", () => {
+    const done = task("a", ["09:00-10:00"], { status: "done" });
+    expect(() => resumeTask([done], "a", at("11:00"))).toThrow("no longer paused");
+    expect(() => resumeTask([task("b", ["09:00-"])], "b", at("11:00"))).toThrow("no longer paused");
+    expect(() => finishTask([done], "a", at("11:00"))).toThrow("no longer in progress");
+    expect(() => finishTask([], "a", at("11:00"))).toThrow("no longer in progress");
+  });
+
+  test("a change wins the merge even if the last copy came from a clock that's ahead", () => {
+    const ahead = task("a", ["10:05-"]);
+    const after = apply([ahead], pauseRunning([ahead], at("10:00")));
+    expect(isRunning(after[0]!)).toBe(false);
+    // ...and the session doesn't end before it starts.
+    expect(after[0]!.sessions).toEqual([{ start: at("10:05").toISOString(), end: at("10:05").toISOString() }]);
+  });
+});

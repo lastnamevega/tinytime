@@ -11,6 +11,7 @@ platform=$2
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+export TT_DATA_DIR="$tmp/data" # never touch real data when run locally
 
 fail() {
   echo "FAIL: $*" >&2
@@ -26,9 +27,9 @@ case "$version" in
   *) fail "S1 --version printed '$version', expected a $platform build" ;;
 esac
 
-# S2: help lists the spike's commands.
+# S2: help lists the commands.
 help=$("$tt" --help) || fail "S2 --help exited $?"
-for word in menu prompt doctor bench; do
+for word in start pause resume stop status prompt doctor bench; do
   case "$help" in *"$word"*) ;; *) fail "S2 --help doesn't mention '$word'" ;; esac
 done
 pass "S2 --help"
@@ -53,10 +54,10 @@ set -e
 grep -q 'unknown command "frobnicate"' "$tmp/err" || fail "S4 stderr: $(cat "$tmp/err")"
 pass "S4 unknown command"
 
-# S5: the menu without a TTY exits right away instead of hanging.
+# S5: a menu (`tt start`) without a TTY exits right away instead of hanging.
 # (The job's timeout catches a hang.)
 set +e
-"$tt" <"$tmp/out" >"$tmp/out2" 2>"$tmp/err"
+"$tt" start <"$tmp/out" >"$tmp/out2" 2>"$tmp/err"
 code=$?
 set -e
 [ "$code" -eq 2 ] || fail "S5 menu without a TTY exited $code, expected 2"

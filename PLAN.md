@@ -2,7 +2,7 @@
 
 TinyTime is a personal time-tracking CLI that replaces Toggl for one user. The executable is `tt`.
 
-**Status:** Phases 1 and 2 are done. CI passes on Linux, Windows, and macOS, so TinyTime stays on Bun. Phase 3 is next.
+**Status:** Phases 1 and 2 are done. CI passes on Linux, Windows, and macOS, so TinyTime stays on Bun. Phase 3 is built and needs a day of real use. Phase 4 is next.
 
 ## Goals
 
@@ -149,6 +149,14 @@ Runs on every push and pull request, and can be started by hand.
 Build storage, merging, and time calculations, then `start`, `pause`, `resume`, `stop`, and `status`. Use a local folder for data at this stage.
 
 **Done when:** a full day's tasks can be tracked live, and tests cover merging, deletions, incomplete lines, multiple sessions, and the one-timer rule.
+
+**Results:** Built, with tests for every item above. Still to do: track a real day with it. Details the plan left open:
+- Data goes in a local per-user folder (see [README.md](README.md)), in a file named after the hostname. `TT_DATA_DIR` overrides the folder. Phase 6 replaces both with first-run setup.
+- The clone list shows each name and project pair once and leaves out the running task. Cloning starts right away, without asking for the project or a confirmation.
+- A change is always stamped later than the copy it replaces, so it isn't lost if another computer's clock is ahead.
+- If syncing reveals two running timers, `tt stop` finishes the newest and pauses the other. `start`, `pause`, and `resume` pause both.
+- An unreadable line that isn't the last one is skipped with a warning.
+- `tt` with no command prints the help. The Phase 1 test menu is gone. `tt prompt` still prints a sample until Phase 6.
 
 ### Phase 4: Corrections
 

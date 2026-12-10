@@ -1,5 +1,7 @@
 # Phase 1 Test Plan: Bun executable on Linux, macOS, and Windows 11
 
+> **Updated for Phase 3:** the Phase 1 test menu (`tt` or `tt menu`) was replaced by the real `tt start`. The steps below use `tt start`; the recorded results are from the Phase 1 menu, which used the same kinds of prompts.
+
 This checks the three "Done when" items for Phase 1 in [PLAN.md](PLAN.md):
 
 1. **Runs** on Linux, macOS, and Windows 11. macOS may need local signing.
@@ -27,7 +29,7 @@ The Phase 2 workflow (`.github/workflows/compat.yml`) runs the macOS executable 
 | Section 1, macOS signing (`codesign --verify`, whether `codesign --sign -` is needed) | Yes |
 | Section 1, Gatekeeper quarantine (`xattr`) | No. CI downloads aren't quarantined. Copying by USB or `scp` avoids it anyway. |
 | S1–S5 smoke | Yes. S3's Unicode line is checked as text, not as rendered glyphs. |
-| M1–M6 menu | Partly, through the PTY tests in `test/exe.test.ts`: M1, M2, M4, typing in M3, and Ctrl+C at the first menu (M5). Backspace (M3), Ctrl+C at later prompts (M5), and Esc (M6) aren't tested yet; Phase 2 can add them. |
+| M1–M6 menu | Partly, through the PTY tests in `test/exe.test.ts`: M1, typing in M2, the preselected project in M3, M4, and Ctrl+C at the text prompts (M5). Backspace (M2), Ctrl+C at the lists (M5), and Esc (M6) aren't tested yet. |
 | M7–M9 (terminal state afterwards, resize, narrow window) | No. Needs a real terminal app. |
 | 4a `tt bench` | Yes, but runner timings are noisy, so treat them as rough |
 | 4c feel test, P3 prompt alignment | No |
@@ -39,17 +41,17 @@ macOS signing result:
 
 ## What's being tested
 
-The spike `tt` has these commands:
+These commands are used in the tests:
 
 | Command | Purpose |
 |---|---|
-| `tt` or `tt menu` | A copy of the planned `tt start` flow: choose a recent task or "New task…", then a project (preselected), then confirm, then a spinner. It doesn't save anything. |
+| `tt start` | Choose a recent task to clone or "New task…". A new task asks for a name, then a project (the most recent is preselected). **It saves data**, so set `TT_DATA_DIR` to a scratch folder for these tests. |
 | `tt prompt` | Prints `▶ ABC-123 Fix login redirect 1:23` with no trailing newline. Used for the startup and encoding tests. |
 | `tt bench [N]` | Runs `tt prompt` N times and prints min, median, p95, and max. |
 | `tt doctor` | Shows the OS, shell, terminal, TTY, locale, time zone, config folder, and a Unicode test line. |
 | `tt --version`, `tt --help` | |
 
-Exit codes: `0` success, `2` usage error or no TTY, `130` cancelled with Ctrl+C or Esc.
+Exit codes: `0` success, `1` nothing to do (such as `tt pause` with no timer) or another error, `2` usage error or no TTY, `130` cancelled with Ctrl+C or Esc.
 
 ---
 
@@ -125,10 +127,10 @@ Record whether SmartScreen or Defender showed a warning, and how long the **very
 | # | Step | Expected |
 |---|---|---|
 | S1 | `tt --version` | `tt 0.1.0 (bun 1.4.5, <os>-<arch>)` |
-| S2 | `tt --help` | Help text lists menu, prompt, doctor, bench |
+| S2 | `tt --help` | Help text lists start, pause, resume, stop, status, prompt, doctor, bench |
 | S3 | `tt doctor` | All rows filled in. **`unicode test` shows ▶ ✔ ✖ ● ○ │ └ — é ü as real symbols, not `?` or boxes.** The `shell` row matches what you're using. `time zone` and `local time` are correct. |
 | S4 | `tt frobnicate`, then print the exit code (see table below) | Error on stderr, exit code `2` |
-| S5 | `tt \| cat` (PowerShell: `tt \| Out-String`) | Prints "needs an interactive terminal" and exits right away. It doesn't hang. |
+| S5 | `tt start \| cat` (PowerShell: `tt start \| Out-String`) | Prints "needs an interactive terminal" and exits right away. It doesn't hang. |
 
 How to print the last exit code: fish `echo $status` · bash `echo $?` · PowerShell `$LASTEXITCODE`.
 
@@ -146,19 +148,25 @@ Run this matrix. Required cells are marked **R**. The others are useful but not 
 
 Also note the terminal app you used (GNOME Terminal, iTerm2, Terminal.app, Windows Terminal…).
 
-For each required cell, run these cases:
+For each required cell, point `TT_DATA_DIR` at a new, empty folder, then run these cases in order:
+
+```sh
+set -x TT_DATA_DIR (mktemp -d)                  # fish
+export TT_DATA_DIR=$(mktemp -d)                 # bash
+$env:TT_DATA_DIR = "$env:TEMP\tt-test-$(Get-Random)"   # PowerShell
+```
 
 | # | Steps | Expected |
 |---|---|---|
-| M1 | `tt` → **↓** → Enter → Enter → Enter | Highlight moves with the arrow. The 2nd task "ABC-130 Café menu ünïcödé check" is selected. Its project "Website" is preselected. The confirm defaults to Yes. A spinner runs and finishes with `▶ ABC-130 Café menu ünïcödé check · Website · 0:00`. Exit code `0`. |
-| M2 | `tt` → **↑** (wraps to "New task…") → Enter → Enter on the empty name | The message "Name can't be empty" appears and the prompt stays open. |
-| M3 | Continue M2: type `Écrire tests`, then Backspace twice and retype `ts`. Press Enter. Choose a different project with ↓. Press Enter, then Enter. | Accented characters display and delete correctly. The summary shows the typed name and chosen project. |
-| M4 | `tt` → Enter → Enter → **←** or **→** to switch to "No" → Enter | Prints "Not started." Exit code `0`. |
-| M5 | `tt` → **Ctrl+C** at the first menu. Repeat at the "Task name" text box and at the confirm. | Each time prints "Cancelled. Nothing was started." Exit code `130`. |
-| M6 | `tt` → **Esc** at the first menu | Same as M5. |
-| M7 | After M1, M4, and M5: type `echo hi` and press Enter | The cursor is visible. Typing echoes normally. The new prompt starts on its own line, with no leftover menu lines or colour bleed. |
-| M8 | `tt`, then resize the window while the menu is open, then finish with Enter ×3 | The menu redraws reasonably (minor glitches are OK) and still works. |
-| M9 | Shrink the window to ~40 columns and run M1 | Long names wrap or are cut off, and it still works. |
+| M1 | `tt start` → Enter on the empty name | The message "Name can't be empty" appears and the prompt stays open. |
+| M2 | Continue M1: type `Écrire tests`, then Backspace twice and retype `ts`. Press Enter. Type the project `Website` and press Enter. | Accented characters display and delete correctly. Ends with `▶ Écrire tests · Website · 0:00`. Exit code `0`. |
+| M3 | `tt start` (the name prompt opens directly, since the only task is running). Type `Planning` → Enter → **↓** to "New project…" → Enter → type `Admin` → Enter | "Website" is preselected in the project list. Ends with `Paused: Écrire tests …` and `▶ Planning · Admin · 0:00`. |
+| M4 | `tt pause`, then `tt start` → **↓** → Enter | The highlight moves with the arrow. "Écrire tests" is selected and starts right away as a new task, in "Website". |
+| M5 | `tt start` → **Ctrl+C** at the first menu. Repeat at the "Task name" text box and at the project list. | Each time prints "Cancelled. Nothing was changed." Exit code `130`. `tt status` shows the same task as before. |
+| M6 | `tt start` → **Esc** at the first menu | Same as M5. |
+| M7 | After M4 and M5: type `echo hi` and press Enter | The cursor is visible. Typing echoes normally. The new prompt starts on its own line, with no leftover menu lines or colour bleed. |
+| M8 | `tt start`, then resize the window while the menu is open, then finish with Enter | The menu redraws reasonably (minor glitches are OK) and still works. |
+| M9 | Shrink the window to ~40 columns and run `tt pause`, then `tt resume` → Enter | Long names wrap or are cut off, and it still works. |
 
 **Note on Git Bash (mintty):** native Windows programs often can't detect mintty as a terminal. If `tt` says "needs an interactive terminal" there, that's expected. Try `winpty tt`, or use Windows Terminal with the Git Bash profile. Record the result; it's not a blocker.
 

@@ -4,16 +4,45 @@
 // The PTY menu tests need Bun.Terminal, which is POSIX-only, so they are
 // skipped on Windows; the manual test plan (TESTING.md) covers Windows menus.
 
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { loadTasks } from "../src/store";
+import type { Task } from "../src/tasks";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 const TT: string[] = process.env.TT_BIN
   ? [path.resolve(process.env.TT_BIN)]
   : [process.execPath, path.join(ROOT, "src/index.ts")];
 
+// Every test gets its own data folder, so the real one is never touched.
+let dataDir: string;
+beforeEach(() => void (dataDir = mkdtempSync(path.join(os.tmpdir(), "tt-exe-"))));
+afterEach(() => rmSync(dataDir, { recursive: true, force: true }));
+const env = () => ({ ...process.env, TT_DATA_DIR: dataDir });
+
+/** A task last worked on `hoursAgo` hours ago, for one hour per session. */
+function seedTask(name: string, project: string, hoursAgo: number, extra: Partial<Task> = {}): Task {
+  const iso = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+  return {
+    id: name,
+    name,
+    project,
+    status: "in_progress",
+    sessions: [{ start: iso(hoursAgo + 1), end: iso(hoursAgo) }],
+    updatedAt: iso(hoursAgo),
+    deleted: false,
+    ...extra,
+  };
+}
+/** Written as if by another computer. */
+const seed = (...tasks: Task[]) =>
+  Bun.write(path.join(dataDir, "other-computer.jsonl"), tasks.map((t) => JSON.stringify(t) + "\n").join(""));
+const saved = async () => (await loadTasks(dataDir)).tasks;
+
 function run(args: string[]) {
-  const r = Bun.spawnSync([...TT, ...args], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const r = Bun.spawnSync([...TT, ...args], { env: env(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
 }
 
@@ -38,10 +67,10 @@ describe("non-interactive commands", () => {
     expect(r.err).toContain('unknown command "frobnicate"');
   });
 
-  test("menu refuses to run without a TTY instead of hanging", () => {
+  test("no arguments prints the help", () => {
     const r = run([]);
-    expect(r.code).toBe(2);
-    expect(r.err).toContain("interactive terminal");
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("tt start");
   });
 
   test("doctor prints diagnostics", () => {
@@ -57,14 +86,63 @@ describe("non-interactive commands", () => {
   }, 30_000);
 });
 
+describe("tracking without menus", () => {
+  test("resume, status, pause, and stop, starting from another computer's task", async () => {
+    await seed(seedTask("Café review", "Website", 2));
+
+    expect(run(["status"]).out).toBe('No timer is running. 1 paused task: continue with "tt resume".\n');
+    expect(run(["resume"])).toEqual({ code: 0, out: "▶ Café review · Website · 1:00\n", err: "" });
+    expect(run(["status"]).out).toMatch(/^▶ Café review · Website · 1:00\n  since \d\d:\d\d \(0:00 this session\)\n$/);
+    expect(run(["resume"])).toMatchObject({ code: 1, err: expect.stringContaining("already running") });
+    expect(run(["pause"]).out).toBe("Paused: Café review · Website · 1:00\n");
+    expect(run(["pause"])).toEqual({ code: 1, out: "", err: "tt: no timer is running\n" });
+    expect(run(["resume"]).code).toBe(0);
+    expect(run(["stop"]).out).toBe("✔ Done: Café review · Website · 1:00\n");
+    expect(run(["stop"]).code).toBe(1);
+    expect(run(["status"]).out).toBe("No timer is running.\n");
+
+    const [task, ...rest] = await saved();
+    expect(rest).toEqual([]);
+    expect(task!.status).toBe("done");
+    expect(task!.sessions).toHaveLength(3);
+    expect(task!.sessions.every((s) => s.end !== null)).toBe(true);
+  }, 30_000);
+
+  test("stop with two timers running finishes the newest and pauses the other", async () => {
+    const running = (h: number) => ({ sessions: [{ start: new Date(Date.now() - h * 3_600_000).toISOString(), end: null }] });
+    await seed(seedTask("Older", "Admin", 0, running(2)), seedTask("Newer", "Admin", 0, running(1)));
+    expect(run(["stop"]).out).toBe("Paused: Older · Admin · 2:00\n✔ Done: Newer · Admin · 1:00\n");
+  });
+
+  test("commands that need a menu fail without a TTY instead of hanging", async () => {
+    await seed(seedTask("A", "Admin", 1), seedTask("B", "Admin", 2));
+    for (const command of ["start", "resume", "stop"]) {
+      const r = run([command]);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain("interactive terminal");
+    }
+    expect((await saved()).every((t) => t.sessions.length === 1 && t.status === "in_progress")).toBe(true);
+  });
+
+  test("unreadable data is reported, and the rest still works", async () => {
+    await Bun.write(path.join(dataDir, "broken.jsonl"), "{oops\n" + JSON.stringify(seedTask("A", "Admin", 1)) + "\n");
+    const r = run(["status"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("broken.jsonl:1");
+    expect(r.out).toContain("1 paused task");
+  });
+});
+
 const KEY = { down: "\x1b[B", up: "\x1b[A", enter: "\r", ctrlC: "\x03", left: "\x1b[D" };
 const strip = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
 
 /** Drives the menu in a pseudo-terminal, waiting for each expected text before sending keys. */
-async function drive(steps: { waitFor: string; send: string }[], args: string[] = []) {
+async function drive(steps: { waitFor: string; send: string }[], args: string[], afterFirstStep?: () => Promise<void>) {
   let screen = "";
+  const decoder = new TextDecoder();
   const proc = Bun.spawn([...TT, ...args], {
-    terminal: { cols: 100, rows: 30, data: (_t, d) => void (screen += new TextDecoder().decode(d)) },
+    env: env(),
+    terminal: { cols: 100, rows: 30, data: (_t, d) => void (screen += decoder.decode(d, { stream: true })) },
   });
   const waitFor = async (text: string) => {
     const deadline = Date.now() + 10_000;
@@ -74,7 +152,8 @@ async function drive(steps: { waitFor: string; send: string }[], args: string[] 
     }
   };
   let cursor = 0;
-  for (const step of steps) {
+  for (const [i, step] of steps.entries()) {
+    if (i === 1) await afterFirstStep?.();
     await waitFor(step.waitFor);
     cursor = strip(screen).length;
     proc.terminal!.write(step.send);
@@ -84,45 +163,100 @@ async function drive(steps: { waitFor: string; send: string }[], args: string[] 
   return { code, screen: strip(screen), after: strip(screen).slice(cursor) };
 }
 
-describe.skipIf(process.platform === "win32")("interactive menu (PTY)", () => {
-  test("clone a recent task: arrow keys + Enter through select, select, confirm", async () => {
-    const r = await drive([
-      { waitFor: "Start which task?", send: KEY.down }, // move to 2nd task (unicode name)
-      { waitFor: "Start which task?", send: KEY.enter },
-      { waitFor: "Project", send: KEY.enter }, // keep preselected project
-      { waitFor: "Start \"ABC-130", send: KEY.enter }, // confirm defaults to Yes
-    ]);
+describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
+  test("first task ever: empty names are rejected, then name and project are typed", async () => {
+    const r = await drive(
+      [
+        { waitFor: "Task name", send: KEY.enter },
+        { waitFor: "Name can't be empty", send: "Écrire tests" },
+        { waitFor: "Écrire tests", send: KEY.enter },
+        { waitFor: "Project name", send: "Website" },
+        { waitFor: "Website", send: KEY.enter },
+      ],
+      ["start"],
+    );
     expect(r.code).toBe(0);
-    expect(r.screen).toContain("ABC-130 Café menu ünïcödé check · Website");
+    expect(r.after).toContain("▶ Écrire tests · Website · 0:00");
+    expect(await saved()).toMatchObject([{ name: "Écrire tests", project: "Website", sessions: [{ end: null }] }]);
   }, 20_000);
 
-  test("new task: typed name, validation of empty input", async () => {
-    const r = await drive([
-      { waitFor: "Start which task?", send: KEY.up }, // wraps to "New task…"
-      { waitFor: "New task", send: KEY.enter },
-      { waitFor: "Task name", send: KEY.enter }, // empty -> validation error
-      { waitFor: "Name can't be empty", send: "Écrire tests" },
-      { waitFor: "Écrire tests", send: KEY.enter },
-      { waitFor: "Project", send: KEY.down + KEY.enter },
-      { waitFor: "Start \"Écrire tests\"", send: KEY.enter },
-    ]);
+  test("clone a recent task, which pauses the running one", async () => {
+    const start = new Date(Date.now() - 30 * 60_000).toISOString();
+    await seed(
+      seedTask("Running", "Admin", 0, { sessions: [{ start, end: null }] }),
+      seedTask("ABC-123 Fix login", "Website", 2, { status: "done" }),
+      seedTask("ABC-130 Café menu ünïcödé", "Platform", 3),
+    );
+    const r = await drive(
+      [
+        { waitFor: "Start which task?", send: KEY.down },
+        { waitFor: "(Platform)", send: KEY.enter }, // the hint shows on the highlighted task
+      ],
+      ["start"],
+    );
     expect(r.code).toBe(0);
-    expect(r.screen).toMatch(/Écrire tests · (Admin|Platform)/);
+    expect(r.after).toContain("Paused: Running · Admin · 0:30");
+    expect(r.after).toContain("▶ ABC-130 Café menu ünïcödé · Platform · 0:00");
+    const tasks = await saved();
+    expect(tasks).toHaveLength(4);
+    expect(tasks.filter((t) => t.sessions.some((s) => s.end === null))).toMatchObject([{ project: "Platform" }]);
   }, 20_000);
 
-  test("answering No to confirm starts nothing", async () => {
-    const r = await drive([
-      { waitFor: "Start which task?", send: KEY.enter },
-      { waitFor: "Project", send: KEY.enter },
-      { waitFor: "Start \"", send: KEY.left + KEY.enter }, // left/right toggles Yes/No
-    ]);
+  test("new task: the most recent project is preselected", async () => {
+    await seed(seedTask("A", "Admin", 5), seedTask("B", "Website", 1));
+    const r = await drive(
+      [
+        { waitFor: "Start which task?", send: KEY.up }, // wraps to "New task…"
+        { waitFor: "● New task", send: KEY.enter },
+        { waitFor: "Task name", send: "C" },
+        { waitFor: "Task name", send: KEY.enter },
+        { waitFor: "● Website", send: KEY.enter },
+      ],
+      ["start"],
+    );
     expect(r.code).toBe(0);
-    expect(r.after).toContain("Not started.");
+    expect(r.after).toContain("▶ C · Website · 0:00");
   }, 20_000);
 
-  test("Ctrl+C cancels cleanly with exit code 130", async () => {
-    const r = await drive([{ waitFor: "Start which task?", send: KEY.ctrlC }]);
-    expect(r.code).toBe(130);
-    expect(r.after).toContain("Cancelled. Nothing was started.");
+  test("resume lists several paused tasks, most recent first", async () => {
+    await seed(seedTask("Older", "Admin", 5), seedTask("Newer", "Admin", 1), seedTask("Finished", "Admin", 0, { status: "done" }));
+    const r = await drive([{ waitFor: "● Newer", send: KEY.enter }], ["resume"]);
+    expect(r.code).toBe(0);
+    expect(r.screen).not.toContain("Finished");
+    expect(r.after).toContain("▶ Newer · Admin · 1:00");
+    expect((await saved()).find((t) => t.name === "Newer")!.sessions).toHaveLength(2);
+  }, 20_000);
+
+  test("stop with no timer marks a paused task done without resuming it", async () => {
+    const paused = seedTask("Paused", "Admin", 1);
+    await seed(paused);
+    const r = await drive([{ waitFor: "● Paused", send: KEY.enter }], ["stop"]);
+    expect(r.code).toBe(0);
+    expect(r.after).toContain("✔ Done: Paused · Admin · 1:00");
+    expect(await saved()).toMatchObject([{ status: "done", sessions: paused.sessions }]);
+  }, 20_000);
+
+  test("a task finished elsewhere while the menu was open isn't resumed", async () => {
+    const a = seedTask("A", "Admin", 1);
+    await seed(a, seedTask("B", "Admin", 2));
+    const r = await drive([{ waitFor: "● A", send: "" }, { waitFor: "● A", send: KEY.enter }], ["resume"], async () => {
+      await seed({ ...a, status: "done", updatedAt: new Date().toISOString() }, seedTask("B", "Admin", 2));
+    });
+    expect(r.code).toBe(1);
+    expect(r.after).toContain("no longer paused");
+  }, 20_000);
+
+  test("Ctrl+C at any step cancels with exit code 130 and changes nothing", async () => {
+    const steps = [
+      { waitFor: "Task name", send: "X" },
+      { waitFor: "Task name", send: KEY.enter },
+      { waitFor: "Project name", send: KEY.ctrlC },
+    ];
+    for (const s of [[{ waitFor: "Task name", send: KEY.ctrlC }], steps]) {
+      const r = await drive(s, ["start"]);
+      expect(r.code).toBe(130);
+      expect(r.after).toContain("Cancelled. Nothing was changed.");
+      expect(await saved()).toEqual([]);
+    }
   }, 20_000);
 });
