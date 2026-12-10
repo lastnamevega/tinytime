@@ -2,7 +2,7 @@
 
 TinyTime is a personal time-tracking CLI that replaces Toggl for one user. The executable is `tt`.
 
-**Status:** Phase 1 spike built. Linux passes the automated tests, and Windows 11 passed manual testing. macOS is untested and will be covered by CI in Phase 2.
+**Status:** Phases 1 and 2 are done. CI passes on Linux, Windows, and macOS, so TinyTime stays on Bun. Phase 3 is next.
 
 ## Goals
 
@@ -141,6 +141,8 @@ Runs on every push and pull request, and can be started by hand.
 - The workflow passes on all three platforms.
 - The macOS signing question is answered and recorded in [TESTING.md](TESTING.md). If ad-hoc signing is needed, the build or install steps do it.
 - macOS meets the Phase 1 criteria that CI can check: it runs, the PTY menu tests pass, and startup is fast. If it can't, switch to Go before continuing.
+
+**Results:** All 7 jobs passed on the [first run](https://github.com/lastnamevega/tinytime/actions/runs/48666571319). The macOS executable built on Linux runs without signing, and the PTY menu tests and `tt prompt` glyph checks (bash 3.2, fish, PowerShell 7) pass. On the runners, `tt bench 50` median startup was 6.1 ms on Linux, 11.4 ms on macOS, and 17.8 ms on Windows. In both PowerShell 7 and Windows PowerShell 5.1, the ▶ glyph needed no encoding fix.
 
 ### Phase 3: Core tracking
 

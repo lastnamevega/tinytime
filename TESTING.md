@@ -16,11 +16,11 @@ Supported platforms: **Linux x64, Windows 11 x64, and macOS on Apple Silicon (ar
 |---|---|
 | Linux x64 | **Passed** the automated tests, from source and against the compiled file. `tt prompt` startup: 9.2 ms median, 12.6 ms p95. |
 | Windows 11 x64 | **Passed** hands-on testing of the most important checks. In PowerShell 5.1, `tt prompt` startup was 12–13 ms for both median and p95. The ▶ glyph displayed correctly with no `OutputEncoding` fix. |
-| macOS (Apple Silicon) | **Not tested yet.** No Mac is available, so Phase 2 (Repository and CI) in [PLAN.md](PLAN.md) covers it with GitHub Actions. See "macOS coverage in CI" below. Hands-on testing on a Mac is still worth doing when one is available. |
+| macOS (Apple Silicon) | **Passed in CI** ([first run](https://github.com/lastnamevega/tinytime/actions/runs/48666571319)). The executable built on Linux runs as is, with no signing needed. The PTY menu tests and the `tt prompt` checks in bash 3.2, fish and PowerShell 7 passed. `tt bench 50` on the runner: 11.4 ms median, 23.0 ms p95. No Mac is available for hands-on testing, which is still worth doing when one is (see "macOS coverage in CI" below). |
 
-### macOS coverage in CI (Phase 2, planned)
+### macOS coverage in CI (Phase 2)
 
-The Phase 2 workflow runs the macOS executable built on Linux on a GitHub-hosted Apple Silicon runner. Here's how it maps to this plan:
+The Phase 2 workflow (`.github/workflows/compat.yml`) runs the macOS executable built on Linux on a GitHub-hosted Apple Silicon runner. Here's how it maps to this plan:
 
 | This plan | Covered in CI? |
 |---|---|
@@ -33,9 +33,9 @@ The Phase 2 workflow runs the macOS executable built on Linux on a GitHub-hosted
 | 4c feel test, P3 prompt alignment | No |
 | P2 glyph encoding | Yes: CI checks `tt prompt` output from fish, bash, and PowerShell 7 |
 
-When Phase 2 is done, record the macOS signing result here:
+macOS signing result:
 
-- macOS signing: _not yet known_
+- macOS signing: **not needed.** The `darwin-arm64` executable cross-compiled on Linux passes `codesign --verify` and runs as is on `macos-latest` ([run](https://github.com/lastnamevega/tinytime/actions/runs/48666571319)). Bun signs it ad hoc when it compiles. Neither the build nor the install needs a `codesign` step. Gatekeeper quarantine still applies to downloads from a browser (see section 1). CI re-checks this on every run and would sign the file and show a warning if that changed.
 
 ## What's being tested
 
@@ -256,7 +256,7 @@ Notes:
 
 ## Go/no-go
 
-Linux and Windows have passed. The decision is final once Phase 2's CI has covered macOS.
+Linux and Windows have passed hands-on testing, and all three platforms pass in CI, including macOS. **Decision: continue with Bun.**
 
 **Continue with Bun (Phase 3 onwards)** if:
 - All required smoke and menu cells pass. Cosmetic glitches during resize are OK. On macOS, that means the CI checks, until a Mac is available.

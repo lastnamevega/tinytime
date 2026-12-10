@@ -2,7 +2,7 @@
 
 A personal time-tracking CLI. Design and build order: [PLAN.md](PLAN.md).
 
-**Status:** Phase 1 (risk spike). `tt` is a trivial executable with one menu, used to check that Bun executables work on Linux, macOS, and Windows. See [TESTING.md](TESTING.md) for the cross-OS test plan.
+**Status:** Phases 1 and 2 are done. `tt` is still a trivial executable with one menu. It runs on Linux, macOS, and Windows, and CI checks all three on every push. See [TESTING.md](TESTING.md) for the cross-OS test plan.
 
 ## Develop
 
