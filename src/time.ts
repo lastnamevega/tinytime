@@ -8,18 +8,21 @@ const pad = (n: number) => String(n).padStart(2, "0");
 /** Local date as YYYY-MM-DD. */
 export const formatDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-/** Local time as HH:MM. */
-export const formatTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/** A 24-hour clock time as "2:30 PM". Times are never shown in 24-hour format. */
+const clock = (h: number, mi: number) => `${h % 12 || 12}:${pad(mi)} ${h < 12 ? "AM" : "PM"}`;
 
-/** Local date and time as YYYY-MM-DD HH:MM, the format parseLocalTime accepts. */
+/** Local time, such as "2:30 PM". */
+export const formatTime = (d: Date) => clock(d.getHours(), d.getMinutes());
+
+/** Local date and time, such as "2026-12-10 2:30 PM", which parseLocalTime accepts. */
 export const formatDateTime = (d: Date) => `${formatDate(d)} ${formatTime(d)}`;
 
-/** Local time as HH:MM, with the date if it isn't the same day as `now`. */
+/** Local time, with the date if it isn't the same day as `now`. */
 export function formatLocal(d: Date, now: Date): string {
   return formatDate(d) === formatDate(now) ? formatTime(d) : formatDateTime(d);
 }
 
-/** A session as "2026-12-10 09:00–10:30", with the end date only if it's another day. */
+/** A session as "2026-12-10 9:00 AM–10:30 AM", with the end date only if it's another day. */
 export function formatSession(s: Session): string {
   const start = new Date(s.start);
   if (s.end === null) return `${formatDateTime(start)}–now`;
@@ -47,7 +50,7 @@ export function parseLocalDate(input: string): Date | string {
   return date;
 }
 
-export const TIME_FORMAT_HINT = "HH:MM or YYYY-MM-DD HH:MM, with AM/PM or 24-hour";
+export const TIME_FORMAT_HINT = "H:MM AM/PM or YYYY-MM-DD H:MM AM/PM";
 
 /**
  * Parses a local time typed as "HH:MM" (on the same day as `day`) or
@@ -78,6 +81,6 @@ export function parseLocalTime(input: string, day: Date): Date | string {
   const date = new Date(y, mo - 1, d, h, mi);
   if (date.getMonth() !== mo - 1 || date.getDate() !== d) return `${y}-${pad(mo)}-${pad(d)} isn't a real date`;
   // A time skipped when clocks go forward gets moved by the Date constructor.
-  if (date.getHours() !== h || date.getMinutes() !== mi) return `${pad(h)}:${pad(mi)} doesn't exist that day (clock change)`;
+  if (date.getHours() !== h || date.getMinutes() !== mi) return `${clock(h, mi)} doesn't exist that day (clock change)`;
   return date;
 }

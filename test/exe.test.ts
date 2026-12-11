@@ -80,6 +80,7 @@ describe("non-interactive commands", () => {
     const r = run(["doctor"]);
     expect(r.code).toBe(0);
     for (const k of ["bun", "os", "shell", "config dir", "time zone"]) expect(r.out).toContain(k);
+    expect(r.out).toMatch(/local time +\w+ \w+ \d+ \d{4} \d{1,2}:\d\d [AP]M GMT/);
   });
 
   test("bench runs and reports a median", () => {
@@ -95,7 +96,7 @@ describe("tracking without menus", () => {
 
     expect(run(["status"]).out).toBe('No timer is running. 1 paused task: continue with "tt resume".\n');
     expect(run(["resume"])).toEqual({ code: 0, out: "▶ Café review · Website · 1:00\n", err: "" });
-    expect(run(["status"]).out).toMatch(/^▶ Café review · Website · 1:00\n  since \d\d:\d\d \(0:00 this session\)\n$/);
+    expect(run(["status"]).out).toMatch(/^▶ Café review · Website · 1:00\n  since \d{1,2}:\d\d [AP]M \(0:00 this session\)\n$/);
     expect(run(["resume"])).toMatchObject({ code: 1, err: expect.stringContaining("already running") });
     expect(run(["pause"]).out).toBe("Paused: Café review · Website · 1:00\n");
     expect(run(["pause"])).toEqual({ code: 1, out: "", err: "tt: no timer is running\n" });
@@ -312,8 +313,8 @@ describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
       );
       expect(r.code).toBe(0);
       expect(r.after).toMatch(/Report: (\d{4}-\d\d-\d\d) to \1/);
-      expect(r.after).toMatch(/├─ 0:00  Now \(started .*, running\)/);
-      expect(r.after).toMatch(/└─ 0:00  Now \(started .*, running\)/);
+      expect(r.after).toMatch(/├─ 0:00  Now \(started \S+ \d{1,2}:\d\d [AP]M, running\)/);
+      expect(r.after).toMatch(/└─ 0:00  Now \(started \S+ \d{1,2}:\d\d [AP]M, running\)/);
       expect(r.after).not.toContain("Old");
     }, 20_000);
 

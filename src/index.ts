@@ -93,6 +93,9 @@ function localConfigDir(): string {
 
 async function runDoctor() {
   const { dataDir, ownFileName } = await import("./store");
+  const { formatTime } = await import("./time");
+  const now = new Date();
+  const utcOffset = now.toTimeString().replace(/^\S+ /, ""); // "GMT-0800 (Pacific Standard Time)"
   const env = process.env;
   const shellHint =
     process.platform === "win32"
@@ -117,7 +120,7 @@ async function runDoctor() {
     ["size", process.stdout.isTTY ? `${process.stdout.columns}x${process.stdout.rows}` : "n/a"],
     ["locale", env.LC_ALL || env.LC_CTYPE || env.LANG || Intl.DateTimeFormat().resolvedOptions().locale],
     ["time zone", Intl.DateTimeFormat().resolvedOptions().timeZone],
-    ["local time", new Date().toString()],
+    ["local time", `${now.toDateString()} ${formatTime(now)} ${utcOffset}`],
     ["config dir", localConfigDir()],
     ["data file", path.join(dataDir(), ownFileName())],
     ["unicode test", "▶ ✔ ✖ ● ○ │ └ — é ü"],

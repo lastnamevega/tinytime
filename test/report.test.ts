@@ -199,8 +199,8 @@ describe("formatReport", () => {
       "Report: 2026-12-09 to 2026-12-11",
       "",
       "11:30  Website",
-      "├─ 10:30  Login (started 2026-12-09 09:00)",
-      "└─  1:00  Login (started 2026-12-11 11:00, running)",
+      "├─ 10:30  Login (started 2026-12-09 9:00 AM)",
+      "└─  1:00  Login (started 2026-12-11 11:00 AM, running)",
       ...rest,
     ]);
     expect(lines(true)).toEqual([
@@ -209,6 +209,21 @@ describe("formatReport", () => {
       "11:30  Website",
       "└─ 11:30  Login (2 tasks, running)",
       ...rest,
+    ]);
+  });
+
+  test("totals are exact: seconds count even though they aren't shown", () => {
+    const tasks = ["A", "B"].map((name) => {
+      const t = task(name, "P", ["2026-12-10 09:00", "2026-12-10 09:30"]);
+      const end = new Date(at("2026-12-10 09:30").getTime() + 40_000).toISOString();
+      return { ...t, sessions: [{ ...t.sessions[0]!, end }] };
+    });
+    expect(formatReport(buildReport(tasks, range("2026-12-10"), at(NOW))).slice(2)).toEqual([
+      "1:01  P",
+      "├─ 0:30  A",
+      "└─ 0:30  B",
+      "",
+      "1:01  Total",
     ]);
   });
 

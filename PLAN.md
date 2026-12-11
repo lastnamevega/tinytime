@@ -88,7 +88,7 @@ Example record (one line in the file, expanded here for readability):
 }
 ```
 
-Times are stored in UTC. They are displayed and entered in local time, and report days use local midnight.
+Times are stored in UTC. They are displayed and entered in local time, always displayed with AM or PM and never in 24-hour format, and report days use local midnight.
 
 ### Sync
 
@@ -167,7 +167,7 @@ Build `edit`, including deletion. Reject sessions that end before they start.
 **Results:** Built, with unit tests for the rules below and PTY tests for renaming, fixing an end time, adding a session, deleting, and cancelling. Still to do: fix some real mistakes with it (see [TESTING.md](TESTING.md), section 7). Details the plan left open:
 - `tt edit` lists every task, most recent first. Typing filters by name, project, or date.
 - Changes are collected and saved together with "Save changes". Ctrl+C or Esc at any point saves nothing.
-- Times are typed in local time, as `HH:MM` or `YYYY-MM-DD HH:MM`. Either can end in AM or PM (`2:30 PM`, `2pm`); otherwise it's a 24-hour time. Times are always shown in 24-hour time. `HH:MM` means the same day as the time being changed; for a new session, today for the start and the start's day for the end. A prefilled time left as it is keeps its seconds.
+- Times are typed in local time, as `2:30 PM` or `2026-12-10 2:30 PM`. `2pm` works too, and a time without AM or PM is read as 24-hour. A time without a date means the same day as the time being changed; for a new session, today for the start and the start's day for the end. A prefilled time left as it is keeps its seconds.
 - A changed or added session is rejected if it ends before it starts, is in the future, overlaps another session of the same task, or uses a time skipped by a clock change. Overlapping another task is allowed, and noted after saving.
 - A task's only session can't be deleted; delete the task instead. Deleting asks for confirmation. Earlier copies stay in the log, but there's no undelete command.
 - Marking a running task done stops its timer, and setting an end on the running session pauses it. `edit` never starts a timer, so the one-timer rule still holds.
@@ -182,7 +182,7 @@ Build `report` with the interactive form and the `--from` and `--to` options.
 **Results:** Built, with unit tests for every item above and PTY tests for the form. Still to do: compare a real report with Toggl (see [TESTING.md](TESTING.md), section 8). Details the plan left open:
 - Tasks branch off below their project, most time first.
 - Every task has its own line. Tasks with the same name and project also show when they started, to tell them apart. `--combined`, or a question in the form (No by default), adds them together on one line instead, with the number of tasks.
-- Times are cut to whole minutes only when shown, so the lines can add up to slightly less than a total.
+- Totals are exact, because they're used for invoicing. Times are cut to whole minutes only when shown, so the lines can add up to slightly less than a total.
 - If two tasks overlap, each counts its full time.
 - A task is marked as running only if its running session is inside the range.
 - In the form, clearing the end date means today.
