@@ -41,19 +41,37 @@ function Format-CodePoints([string]$s) {
     ($s.ToCharArray() | Select-Object -First 6 | ForEach-Object { 'U+{0:X4}' -f [int]$_ }) -join ' '
 }
 
+# The prompt must be right whatever the console's code page: 437 is the
+# default on US Windows (where the glyph once showed as "G-hat-box" mojibake),
+# 65001 is UTF-8. The code page must be the same afterwards.
 function Test-Init {
     Invoke-Expression ((& tt init powershell) -join "`n")
     Invoke-Expression ((& tt init powershell) -join "`n")
-    $global:LASTEXITCODE = 7
-    $got = prompt
-    $code = $global:LASTEXITCODE
+    $failures = @()
+    foreach ($codePage in 437, 65001) {
+        try {
+            [Console]::OutputEncoding = [Text.Encoding]::GetEncoding($codePage)
+        } catch {
+            $failures += "couldn't set code page ${codePage}: $($_.Exception.Message)"
+            continue
+        }
+        $global:LASTEXITCODE = 7
+        $got = prompt
+        $code = $global:LASTEXITCODE
+        $after = [Console]::OutputEncoding.CodePage
+        if ($got -clike "$expected PS *" -and $got -notlike "*$expected*$expected*" -and $code -eq 7 -and $after -eq $codePage) {
+            Write-Host "ok    code page ${codePage}: $got"
+        } else {
+            $failures += "code page ${codePage}: prompt starts $(Format-CodePoints $got), LASTEXITCODE $code, code page afterwards $after"
+        }
+    }
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
-    if ($got -clike "$expected PS *" -and $got -notlike "*$expected*$expected*" -and $code -eq 7) {
-        Write-Summary "- :white_check_mark: ``tt init powershell`` in ${label}: prompt correct, LASTEXITCODE kept"
+    if (-not $failures) {
+        Write-Summary "- :white_check_mark: ``tt init powershell`` in ${label}: prompt correct with code pages 437 and 65001, LASTEXITCODE and code page kept"
         exit 0
     }
-    Write-Host "prompt returned: $got (LASTEXITCODE $code)"
-    Write-Summary "- :x: ``tt init powershell`` in ${label}: wrong prompt or LASTEXITCODE"
+    $failures | ForEach-Object { Write-Host "FAIL  $_" }
+    Write-Summary "- :x: ``tt init powershell`` in ${label}: $($failures -join '; ')"
     exit 1
 }
 

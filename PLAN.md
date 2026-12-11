@@ -202,7 +202,8 @@ Build first-run setup and `prompt`, move the data to Dropbox, and install `tt` o
 - Setup offers to copy tasks from the folder used before Phase 6, if this computer has no file in the synced folder yet. It copies every record as is, so history and IDs are kept, and it leaves the old folder alone.
 - `tt prompt` shows `▶ <name> <total time>`, like `tt status`. It's empty when nothing is running or before setup, shows `tt?` on an error rather than an error message, cuts names at 40 characters, and adds `+1` when two timers are running.
 - `tt prompt` reads every file each time. Parsing and merging 5,000 tasks (1.1 MB) takes about 10 ms, so there's no cache. On the Windows 11 PC, `tt bench 50` with 5,000 tasks had a median of about 25 ms, and about 15 ms with little data, the same as Phase 1.
-- `tt init fish|bash|powershell` prints code for the startup file, rather than tt editing it. Each wraps the existing prompt (fish: the right prompt), keeps the last exit status (`$LASTEXITCODE` in PowerShell), and does nothing if loaded twice. Windows PowerShell 5.1 needed no `OutputEncoding` fix.
+- `tt init fish|bash|powershell` prints code for the startup file, rather than tt editing it. Each wraps the existing prompt (fish: the right prompt), keeps the last exit status (`$LASTEXITCODE` in PowerShell), and does nothing if loaded twice.
+- PowerShell decodes a program's output with `[Console]::OutputEncoding`, and a real Windows 11 terminal uses code page 437, so the first PowerShell version showed ▶ as `Γû╢`. The earlier checks missed it because their consoles were already UTF-8. (Phase 1's 5.1 test passed because `tt prompt` printed straight to the console, which isn't decoded.) The prompt function now switches to UTF-8 only while it runs `tt prompt`, as Starship does, then switches back. CI checks it under code pages 437 and 65001.
 
 ## After the MVP
 

@@ -32,3 +32,8 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # Finder (MacOS) folder config
 .DS_Store
+
+# executables downloaded from CI with "gh run download" (README, "Install")
+/tt-linux-*
+/tt-darwin-*
+/tt-windows-*

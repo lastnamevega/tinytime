@@ -129,7 +129,15 @@ The time updates whenever the prompt is drawn, for example after pressing Enter,
 | bash | `~/.bashrc` | `eval "$(tt init bash)"` | Start of the prompt |
 | PowerShell 7 and 5.1 | `$PROFILE` (`notepad $PROFILE`; create the file if it doesn't exist) | ``Invoke-Expression ((& tt init powershell) -join "`n")`` | Start of the prompt |
 
-Open a new terminal to see it. To remove it, delete the line. If ▶ shows as `â–¶` in Windows PowerShell 5.1, add `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)` above that line. It wasn't needed on the Windows 11 test machine.
+Open a new terminal to see it. The PowerShell code reads `tt prompt` as UTF-8 whatever the console's code page, so ▶ shows correctly; you don't need to change `[Console]::OutputEncoding`. Updating `tt` updates this code too, from the next new terminal.
+
+To remove it, delete the line and open a new terminal. To turn it off in an open PowerShell window without closing it, run:
+
+```powershell
+Set-Item Function:\global:prompt -Value $function:__ttOriginalPrompt; Remove-Item Function:\__ttOriginalPrompt
+```
+
+In bash, `PS1=${PS1//'$(__tt_prompt)'/}` does the same; in fish, `functions -e fish_right_prompt; functions -c _tt_original_right_prompt fish_right_prompt; functions -e _tt_original_right_prompt`.
 
 With a prompt tool such as Starship or Oh My Posh, call `tt prompt` from one of its custom segments instead.
 

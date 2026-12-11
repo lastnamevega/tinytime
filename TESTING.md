@@ -385,7 +385,7 @@ Required: fish and bash on Linux, PowerShell 7 and Windows PowerShell 5.1 on Win
 | # | Steps | Expected |
 |---|---|---|
 | P1 | Add the line for the shell from README, "Prompt", at the end of its startup file. Open a new terminal. | The prompt looks the same as before when no timer is running |
-| P2 | `tt start`, then press Enter on an empty line | The prompt starts with (fish: the right prompt shows) `▶ <name> 0:00`. The glyph is correct. |
+| P2 | `tt start`, then press Enter on an empty line | The prompt starts with (fish: the right prompt shows) `▶ <name> 0:00`. The glyph is ▶, not `Γû╢` or `â–¶`. In PowerShell, `[Console]::OutputEncoding.CodePage` is usually 437 in a new terminal; ▶ must be right anyway, and the code page must still be the same afterwards. |
 | P3 | Wait a minute or more, then press Enter | The time has gone up. It doesn't change while you're just sitting there. |
 | P4 | bash/fish: `false`, then Enter. PowerShell: `cmd /c exit 3`, then `$LASTEXITCODE` | Prompts that show the last status still show the failure. PowerShell prints `3`. |
 | P5 | bash and fish: type a long command that wraps, then use ←, Home, End, and Ctrl+R history search | The cursor stays where the text is. No characters are drawn in the wrong place. |

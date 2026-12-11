@@ -47,6 +47,9 @@ esac
 
   // The start of the prompt function's text. $LASTEXITCODE is put back, so
   // scripts and prompts that read it see the user's last command, not tt's.
+  // PowerShell decodes a program's output with [Console]::OutputEncoding,
+  // which is often a legacy code page such as 437 (▶ would show as "Γû╢").
+  // tt writes UTF-8, so the encoding is UTF-8 just for that call, then put back.
   powershell: `# TinyTime: show the running task at the start of the prompt.
 # Added to $PROFILE by: Invoke-Expression ((& tt init powershell) -join "\`n")
 if (-not (Test-Path Function:\\__ttOriginalPrompt)) {
@@ -54,7 +57,11 @@ if (-not (Test-Path Function:\\__ttOriginalPrompt)) {
     function global:prompt {
         $original = __ttOriginalPrompt
         $exitCode = $global:LASTEXITCODE
+        $encoding = [Console]::OutputEncoding
+        $switch = $encoding.CodePage -ne 65001
+        if ($switch) { try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { $switch = $false } }
         try { $segment = (& tt prompt 2>$null) -join '' } catch { $segment = '' }
+        if ($switch) { try { [Console]::OutputEncoding = $encoding } catch { } }
         $global:LASTEXITCODE = $exitCode
         if ($segment) { "$segment $original" } else { $original }
     }
