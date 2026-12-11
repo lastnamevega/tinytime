@@ -129,6 +129,14 @@ The time updates whenever the prompt is drawn, for example after pressing Enter,
 | bash | `~/.bashrc` | `eval "$(tt init bash)"` | Start of the prompt |
 | PowerShell 7 and 5.1 | `$PROFILE` (`notepad $PROFILE`; create the file if it doesn't exist) | ``Invoke-Expression ((& tt init powershell) -join "`n")`` | Start of the prompt |
 
+**Windows PowerShell 5.1 blocks profiles by default.** If a new terminal says the profile "cannot be loaded because running scripts is disabled on this system", allow local scripts for your user, once. No administrator rights are needed, and `Undefined` instead of `RemoteSigned` undoes it:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+PowerShell 7 allows local scripts by default, but its `$PROFILE` is a different file (`Documents\PowerShell\…` rather than `Documents\WindowsPowerShell\…`). If you use both, add the line to each: run `notepad $PROFILE` in each one.
+
 Open a new terminal to see it. The PowerShell code reads `tt prompt` as UTF-8 whatever the console's code page, so ▶ shows correctly; you don't need to change `[Console]::OutputEncoding`. Updating `tt` updates this code too, from the next new terminal.
 
 To remove it, delete the line and open a new terminal. To turn it off in an open PowerShell window without closing it, run:
