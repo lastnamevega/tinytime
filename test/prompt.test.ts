@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { writeConfig } from "../src/config";
-import { promptSegment, shorten } from "../src/prompt";
+import { promptHint, promptSegment, shorten } from "../src/prompt";
 import { appendTasks } from "../src/store";
 import type { Task } from "../src/tasks";
 
@@ -35,25 +35,25 @@ const task = (id: string, sessions: Task["sessions"], name = `Task ${id}`): Task
 });
 
 test("empty before setup", async () => {
-  expect(await promptSegment(now)).toBe("");
+  expect(await promptSegment(now)).toEqual({ text: "", empty: "not-set-up" });
 });
 
 test("the running task and its total time, from any computer's file", async () => {
   const dir = path.join(tmp, "Dropbox");
   writeConfig({ dataDir: dir, computer: "laptop" });
   appendTasks(dir, [task("a", [{ start: ago(300), end: ago(240) }])], "laptop.jsonl");
-  expect(await promptSegment(now)).toBe("");
+  expect(await promptSegment(now)).toEqual({ text: "", empty: "not-running" });
 
   // Started on the other computer: 30 minutes earlier today, and 53 now.
   appendTasks(dir, [task("b", [{ start: ago(200), end: ago(170) }, { start: ago(53), end: null }], "ABC-123 Fix login redirect")], "desktop.jsonl");
-  expect(await promptSegment(now)).toBe("▶ ABC-123 Fix login redirect 1:23");
+  expect(await promptSegment(now)).toEqual({ text: "▶ ABC-123 Fix login redirect 1:23" });
 });
 
 test("two running timers show the newest, and how many others", async () => {
   const dir = path.join(tmp, "data");
   process.env.TT_DATA_DIR = dir;
   appendTasks(dir, [task("old", [{ start: ago(90), end: null }]), task("new", [{ start: ago(5), end: null }])], "pc.jsonl");
-  expect(await promptSegment(now)).toBe("▶ Task new 0:05 +1");
+  expect(await promptSegment(now)).toEqual({ text: "▶ Task new 0:05 +1" });
 });
 
 test("long names are cut", () => {
@@ -62,4 +62,11 @@ test("long names are cut", () => {
   expect(shorten("ABC-123 Fix the login redirect", 12)).toBe("ABC-123 Fix…");
   expect(shorten("a  b\tc", 10)).toBe("a b c");
   expect(shorten("😀😀😀😀", 3)).toBe("😀😀…");
+});
+
+test("hints for running tt prompt by hand say why it's empty and what to do", () => {
+  expect(promptHint("not-set-up")).toContain('isn\'t set up. Run "tt setup"');
+  expect(promptHint("not-running")).toContain('no timer is running. Start one with "tt start"');
+  for (const reason of ["not-set-up", "not-running"] as const) expect(promptHint(reason)).toContain('"tt init"');
+  expect(promptHint(new Error("the settings are damaged"))).toContain('"tt?" because of this error: the settings are damaged');
 });

@@ -4,7 +4,7 @@
 // The PTY menu tests need Bun.Terminal, which is POSIX-only, so they are
 // skipped on Windows; the manual test plan (TESTING.md) covers Windows menus.
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -16,6 +16,10 @@ const ROOT = path.resolve(import.meta.dir, "..");
 const TT: string[] = process.env.TT_BIN
   ? [path.resolve(process.env.TT_BIN)]
   : [process.execPath, path.join(ROOT, "src/index.ts")];
+
+// The first run of a newly built executable can take seconds on Windows,
+// while Defender scans it. Pay that here, not in whichever test runs first.
+beforeAll(() => void Bun.spawnSync([...TT, "--version"], { stdout: "ignore", stderr: "ignore" }), 60_000);
 
 // Every test gets its own data and config folders, so the real ones are never
 // touched.
@@ -102,7 +106,8 @@ describe("non-interactive commands", () => {
       }),
     );
     expect(run(["prompt"])).toEqual({ code: 0, out: "▶ ABC-123 Fix login redirect 1:23", err: "" });
-    // Before setup there's nothing to show, and nothing to complain about.
+    // Before setup there's nothing to show. A prompt (stdout not a terminal) gets no explanation
+    // on stderr either; that's only for running it by hand (tested with a PTY below).
     expect(run(["prompt"], setupEnv())).toEqual({ code: 0, out: "", err: "" });
   }, 30_000);
 
@@ -357,6 +362,17 @@ async function drive(
 }
 
 describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
+  test("prompt run by hand in a terminal explains why it shows nothing", async () => {
+    const notSetUp = await drive([], ["prompt"], undefined, setupEnv());
+    expect(notSetUp.code).toBe(0);
+    expect(notSetUp.screen).toContain('isn\'t set up. Run "tt setup"');
+    const notRunning = await drive([], ["prompt"]);
+    expect(notRunning.screen).toContain("no timer is running");
+    await seed(seedTask("Running", "Admin", 0, { sessions: [{ start: new Date().toISOString(), end: null }] }));
+    const running = await drive([], ["prompt"]);
+    expect(running.screen.trim()).toBe("▶ Running 0:00"); // no explanation when there is something to show
+  }, 20_000);
+
   test("first task ever: empty names are rejected, then name and project are typed", async () => {
     const r = await drive(
       [

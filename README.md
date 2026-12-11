@@ -114,7 +114,7 @@ No quotes are needed: everything after `--at` up to the next option is the time.
 
 `tt prompt` prints the running task and its total time, such as `▶ ABC-123 Fix login redirect 1:23`, without a newline.
 
-- It prints nothing if no timer is running or tt isn't set up.
+- It prints nothing if no timer is running or tt isn't set up. When you run `tt prompt` yourself in a terminal, it also says why on stderr, such as "no timer is running" or "tt isn't set up", and what to do. A shell prompt never shows that message.
 - It prints `tt?` if something is wrong; `tt status` shows what.
 - Names longer than 40 characters are cut.
 - If two computers each left a timer running, it shows the newest one and `+1`.

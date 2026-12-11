@@ -171,7 +171,8 @@ Usage:
   tt setup                   Choose the synced data folder and this computer's name
       --folder PATH          Use this folder without asking
       --name NAME            Use this name without asking
-  tt prompt                  Print the running task and its time, for a shell prompt
+  tt prompt                  Print the running task and its time, for a shell prompt.
+                             Run by hand, it also says why when there is nothing to show
   tt init SHELL              Print the prompt setup for fish, bash or powershell
   tt doctor                  Print OS, shell, terminal and path diagnostics
   tt bench [runs]            Time "tt prompt" startup over N runs (default ${DEFAULT_BENCH_RUNS})

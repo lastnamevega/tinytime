@@ -44,14 +44,22 @@ async function main(cmd: Command) {
 }
 
 /** Never fails loudly: an error message would end up in every prompt. */
+/**
+ * When a shell prompt runs this, stdout is captured, not a terminal. Only
+ * someone running `tt prompt` by hand gets an explanation, on stderr, when
+ * there's nothing to show; a prompt never does.
+ */
 async function runPrompt() {
-  let segment: string;
+  const { promptSegment, promptHint } = await import("./prompt");
+  const byHand = !!process.stdout.isTTY;
   try {
-    segment = await (await import("./prompt")).promptSegment();
-  } catch {
-    segment = "tt?"; // Something's wrong; `tt status` shows what.
+    const { text, empty } = await promptSegment();
+    process.stdout.write(text);
+    if (empty && byHand) process.stderr.write(promptHint(empty));
+  } catch (err) {
+    process.stdout.write("tt?"); // Something's wrong; `tt status` shows what.
+    if (byHand) process.stderr.write("\n" + promptHint(err instanceof Error ? err : new Error(String(err))));
   }
-  process.stdout.write(segment);
 }
 
 /** Arguments that re-run this same program, compiled or `bun src/index.ts`. */

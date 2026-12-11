@@ -391,6 +391,7 @@ Required: fish and bash on Linux, PowerShell 7 and Windows PowerShell 5.1 on Win
 | P5 | bash and fish: type a long command that wraps, then use ←, Home, End, and Ctrl+R history search | The cursor stays where the text is. No characters are drawn in the wrong place. |
 | P6 | Load the startup file again (`source ~/.bashrc`, `source ~/.config/fish/config.fish`, or `. $PROFILE`) | The task isn't shown twice |
 | P7 | `tt stop`, then Enter | The task disappears from the prompt |
+| P10 | Run `tt prompt` by hand: before setup (on a computer not set up yet, or with `TT_CONFIG_DIR` set to a new empty folder), then with no timer running, then with one running | Before setup, a message says tt isn't set up and to run `tt setup`. With no timer, it says no timer is running and to use `tt start`. With a timer, only `▶ <name> <time>` appears. The prompt itself (P1, P7) never shows these messages. Required on Windows, where this isn't automated. |
 | P8 | Hold Enter for a few seconds with a timer running, after setup with your real data | No visible stutter, as in section 4c |
 | P9 | `tt bench 50` with your real data | Median ≤ 50 ms. Measured on the Windows 11 PC with 5,000 tasks: about 25 ms. |
 
