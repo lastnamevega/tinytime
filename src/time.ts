@@ -1,0 +1,53 @@
+// Local-time display and entry. Times are stored in UTC and shown and typed in
+// local time (PLAN.md, "Data").
+
+import type { Session } from "./tasks";
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Local date as YYYY-MM-DD. */
+export const formatDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+/** Local time as HH:MM. */
+export const formatTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+/** Local date and time as YYYY-MM-DD HH:MM, the format parseLocalTime accepts. */
+export const formatDateTime = (d: Date) => `${formatDate(d)} ${formatTime(d)}`;
+
+/** Local time as HH:MM, with the date if it isn't the same day as `now`. */
+export function formatLocal(d: Date, now: Date): string {
+  return formatDate(d) === formatDate(now) ? formatTime(d) : formatDateTime(d);
+}
+
+/** A session as "2026-12-10 09:00–10:30", with the end date only if it's another day. */
+export function formatSession(s: Session): string {
+  const start = new Date(s.start);
+  if (s.end === null) return `${formatDateTime(start)}–now`;
+  const end = new Date(s.end);
+  return `${formatDateTime(start)}–${formatDate(end) === formatDate(start) ? formatTime(end) : formatDateTime(end)}`;
+}
+
+export const TIME_FORMAT_HINT = "HH:MM or YYYY-MM-DD HH:MM";
+
+/**
+ * Parses a local time typed as "HH:MM" (on the same day as `day`) or
+ * "YYYY-MM-DD HH:MM". Returns an error message instead if it can't.
+ */
+export function parseLocalTime(input: string, day: Date): Date | string {
+  const text = input.trim();
+  const full = /^(\d{4})-(\d{1,2})-(\d{1,2})[ T]+(\d{1,2}):(\d{2})$/.exec(text);
+  const short = /^(\d{1,2}):(\d{2})$/.exec(text);
+  let y: number, mo: number, d: number, h: number, mi: number;
+  if (full) [y, mo, d, h, mi] = full.slice(1).map(Number) as [number, number, number, number, number];
+  else if (short) {
+    [y, mo, d] = [day.getFullYear(), day.getMonth() + 1, day.getDate()];
+    [h, mi] = short.slice(1).map(Number) as [number, number];
+  } else return `Use ${TIME_FORMAT_HINT}`;
+
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return `Not a valid time. Use ${TIME_FORMAT_HINT}`;
+  const date = new Date(y, mo - 1, d, h, mi);
+  if (date.getMonth() !== mo - 1 || date.getDate() !== d) return `${y}-${pad(mo)}-${pad(d)} isn't a real date`;
+  // A time skipped when clocks go forward gets moved by the Date constructor.
+  if (date.getHours() !== h || date.getMinutes() !== mi) return `${pad(h)}:${pad(mi)} doesn't exist that day (clock change)`;
+  return date;
+}

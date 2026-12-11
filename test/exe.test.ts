@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { loadTasks } from "../src/store";
 import type { Task } from "../src/tasks";
+import { formatDateTime } from "../src/time";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 const TT: string[] = process.env.TT_BIN
@@ -20,7 +21,9 @@ const TT: string[] = process.env.TT_BIN
 let dataDir: string;
 beforeEach(() => void (dataDir = mkdtempSync(path.join(os.tmpdir(), "tt-exe-"))));
 afterEach(() => rmSync(dataDir, { recursive: true, force: true }));
-const env = () => ({ ...process.env, TT_DATA_DIR: dataDir });
+// bun test runs in UTC without setting TZ, so pass its zone on, or tt would
+// use the system's and times typed in the tests would be read differently.
+const env = () => ({ ...process.env, TT_DATA_DIR: dataDir, TZ: Intl.DateTimeFormat().resolvedOptions().timeZone });
 
 /** A task last worked on `hoursAgo` hours ago, for one hour per session. */
 function seedTask(name: string, project: string, hoursAgo: number, extra: Partial<Task> = {}): Task {
@@ -116,7 +119,7 @@ describe("tracking without menus", () => {
 
   test("commands that need a menu fail without a TTY instead of hanging", async () => {
     await seed(seedTask("A", "Admin", 1), seedTask("B", "Admin", 2));
-    for (const command of ["start", "resume", "stop"]) {
+    for (const command of ["start", "resume", "stop", "edit"]) {
       const r = run([command]);
       expect(r.code).toBe(2);
       expect(r.err).toContain("interactive terminal");
@@ -133,10 +136,15 @@ describe("tracking without menus", () => {
   });
 });
 
-const KEY = { down: "\x1b[B", up: "\x1b[A", enter: "\r", ctrlC: "\x03", left: "\x1b[D" };
+const KEY = { down: "\x1b[B", up: "\x1b[A", enter: "\r", ctrlC: "\x03", left: "\x1b[D", esc: "\x1b" };
+/** Clears a prefilled text box. */
+const CLEAR = "\x7f".repeat(30);
 const strip = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
 
-/** Drives the menu in a pseudo-terminal, waiting for each expected text before sending keys. */
+/**
+ * Drives the menu in a pseudo-terminal. Before each step's keys are sent, its
+ * text must appear in the output that followed the previous step's keys.
+ */
 async function drive(steps: { waitFor: string; send: string }[], args: string[], afterFirstStep?: () => Promise<void>) {
   let screen = "";
   const decoder = new TextDecoder();
@@ -144,14 +152,17 @@ async function drive(steps: { waitFor: string; send: string }[], args: string[],
     env: env(),
     terminal: { cols: 100, rows: 30, data: (_t, d) => void (screen += decoder.decode(d, { stream: true })) },
   });
+  let cursor = 0;
   const waitFor = async (text: string) => {
     const deadline = Date.now() + 10_000;
-    while (!strip(screen).includes(text)) {
-      if (Date.now() > deadline) throw new Error(`timed out waiting for "${text}". Screen:\n${strip(screen)}`);
+    while (!strip(screen).slice(cursor).includes(text)) {
+      if (Date.now() > deadline) {
+        proc.kill();
+        throw new Error(`timed out waiting for "${text}". Screen since the last keys:\n${strip(screen).slice(cursor)}`);
+      }
       await Bun.sleep(20);
     }
   };
-  let cursor = 0;
   for (const [i, step] of steps.entries()) {
     if (i === 1) await afterFirstStep?.();
     await waitFor(step.waitFor);
@@ -209,7 +220,7 @@ describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
         { waitFor: "Start which task?", send: KEY.up }, // wraps to "New task…"
         { waitFor: "● New task", send: KEY.enter },
         { waitFor: "Task name", send: "C" },
-        { waitFor: "Task name", send: KEY.enter },
+        { waitFor: "C", send: KEY.enter },
         { waitFor: "● Website", send: KEY.enter },
       ],
       ["start"],
@@ -239,7 +250,7 @@ describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
   test("a task finished elsewhere while the menu was open isn't resumed", async () => {
     const a = seedTask("A", "Admin", 1);
     await seed(a, seedTask("B", "Admin", 2));
-    const r = await drive([{ waitFor: "● A", send: "" }, { waitFor: "● A", send: KEY.enter }], ["resume"], async () => {
+    const r = await drive([{ waitFor: "● A", send: "" }, { waitFor: "", send: KEY.enter }], ["resume"], async () => {
       await seed({ ...a, status: "done", updatedAt: new Date().toISOString() }, seedTask("B", "Admin", 2));
     });
     expect(r.code).toBe(1);
@@ -249,7 +260,7 @@ describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
   test("Ctrl+C at any step cancels with exit code 130 and changes nothing", async () => {
     const steps = [
       { waitFor: "Task name", send: "X" },
-      { waitFor: "Task name", send: KEY.enter },
+      { waitFor: "X", send: KEY.enter },
       { waitFor: "Project name", send: KEY.ctrlC },
     ];
     for (const s of [[{ waitFor: "Task name", send: KEY.ctrlC }], steps]) {
@@ -259,4 +270,101 @@ describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
       expect(await saved()).toEqual([]);
     }
   }, 20_000);
+
+  describe("edit", () => {
+    const local = (iso: string, minutes = 0) => formatDateTime(new Date(Date.parse(iso) + minutes * 60_000));
+
+    test("rename, and an end before the start is rejected until fixed", async () => {
+      const t = seedTask("Café review", "Website", 2);
+      await seed(seedTask("Other", "Admin", 1), t);
+      const start = t.sessions[0]!.start;
+      const r = await drive(
+        [
+          { waitFor: "Edit which task?", send: "café" },
+          { waitFor: "Café review", send: KEY.enter },
+          { waitFor: "Rename", send: KEY.enter },
+          { waitFor: "Task name", send: CLEAR + "Café review v2" },
+          { waitFor: "v2", send: KEY.enter },
+          { waitFor: "Save changes", send: KEY.up + KEY.up },
+          { waitFor: "● Change times", send: KEY.enter },
+          { waitFor: "Which session?", send: KEY.enter },
+          { waitFor: "Change start", send: KEY.down },
+          { waitFor: "● Change end", send: KEY.enter },
+          { waitFor: "End (", send: CLEAR + local(start, -1) },
+          { waitFor: local(start, -1), send: KEY.enter },
+          { waitFor: "can't end before it starts", send: CLEAR + local(start, 30) },
+          { waitFor: local(start, 30), send: KEY.enter },
+          { waitFor: "● Back", send: KEY.enter },
+          { waitFor: "● Save changes", send: KEY.enter },
+        ],
+        ["edit"],
+      );
+      expect(r.code).toBe(0);
+      // 0:29 or 0:30: typed times have no seconds, and the seeded start does.
+      expect(r.after).toMatch(/Saved\. Paused: Café review v2 · Website · 0:(29|30)/);
+      const saved = (await loadTasks(dataDir)).tasks.find((x) => x.id === t.id)!;
+      expect(saved).toMatchObject({ name: "Café review v2", sessions: [{ start }] }); // left as it was, seconds and all
+      expect(formatDateTime(new Date(saved.sessions[0]!.end!))).toBe(local(start, 30));
+    }, 30_000);
+
+    test("delete a task after confirming", async () => {
+      await seed(seedTask("Keep", "Admin", 1), seedTask("Mistake", "Admin", 2));
+      const r = await drive(
+        [
+          { waitFor: "Edit which task?", send: "Mistake" },
+          { waitFor: "Mistake", send: KEY.enter },
+          { waitFor: "Delete this task", send: KEY.down.repeat(4) },
+          { waitFor: "● Delete this task", send: KEY.enter },
+          { waitFor: "Delete \"Mistake\"", send: KEY.left },
+          { waitFor: "● Yes", send: KEY.enter },
+        ],
+        ["edit"],
+      );
+      expect(r.code).toBe(0);
+      expect(r.after).toContain("Deleted: Mistake · Admin");
+      expect((await saved()).map((t) => t.name)).toEqual(["Keep"]);
+    }, 20_000);
+
+    test("an added session can't overlap another one; Esc then discards every change", async () => {
+      const t = seedTask("A", "Admin", 3);
+      await seed(t);
+      const r = await drive(
+        [
+          { waitFor: "Edit which task?", send: KEY.enter },
+          { waitFor: "Rename", send: KEY.down.repeat(3) },
+          { waitFor: "● Change times", send: KEY.enter },
+          { waitFor: "Add a session", send: KEY.up + KEY.up },
+          { waitFor: "● Add a session", send: KEY.enter },
+          { waitFor: "Start (", send: local(t.sessions[0]!.start, 10) },
+          { waitFor: local(t.sessions[0]!.start, 10), send: KEY.enter },
+          { waitFor: "overlaps another session", send: CLEAR + local(t.sessions[0]!.end!, 60) },
+          { waitFor: local(t.sessions[0]!.end!, 60), send: KEY.enter },
+          { waitFor: "End (", send: local(t.sessions[0]!.end!, 90) },
+          { waitFor: local(t.sessions[0]!.end!, 90), send: KEY.enter },
+          { waitFor: "● Back", send: KEY.esc },
+        ],
+        ["edit"],
+      );
+      expect(r.code).toBe(130);
+      expect(r.after).toContain("Cancelled. Nothing was changed.");
+      expect(await saved()).toEqual([t]);
+    }, 30_000);
+
+    test("the only session can't be deleted", async () => {
+      await seed(seedTask("A", "Admin", 3));
+      const r = await drive(
+        [
+          { waitFor: "Edit which task?", send: KEY.enter },
+          { waitFor: "Rename", send: KEY.down.repeat(3) },
+          { waitFor: "● Change times", send: KEY.enter },
+          { waitFor: "Which session?", send: KEY.enter },
+          { waitFor: "Change start", send: KEY.up + KEY.up },
+          { waitFor: "● Delete this session", send: KEY.enter },
+          { waitFor: "at least one session", send: KEY.ctrlC },
+        ],
+        ["edit"],
+      );
+      expect(r.code).toBe(130);
+    }, 20_000);
+  });
 });

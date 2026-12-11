@@ -1,7 +1,7 @@
 // Argument routing. Kept free of heavy imports so the
 // `prompt` path (called on every shell prompt redraw) stays fast.
 
-export type TrackingCommand = "start" | "pause" | "resume" | "stop" | "status";
+export type TrackingCommand = "start" | "pause" | "resume" | "stop" | "status" | "edit";
 
 export type Command =
   | { kind: "track"; command: TrackingCommand }
@@ -22,6 +22,7 @@ export function parseArgs(argv: string[]): Command {
     case "resume":
     case "stop":
     case "status":
+    case "edit":
       // Reject rather than ignore: `tt start Some name` would look like it worked.
       if (rest.length) return { kind: "error", message: `${cmd}: unexpected argument "${rest[0]}"` };
       return { kind: "track", command: cmd };
@@ -54,17 +55,18 @@ export function parseArgs(argv: string[]): Command {
 export const HELP = `tt — TinyTime
 
 Usage:
-  tt start         Start a new task, or clone a recent one
-  tt pause         Stop the clock; the task stays in progress
-  tt resume        Continue a paused task
-  tt stop          Stop the clock and mark the task done
-  tt status        Show the current task and its elapsed time
+  tt start                   Start a new task, or clone a recent one
+  tt pause                   Stop the clock; the task stays in progress
+  tt resume                  Continue a paused task
+  tt stop                    Stop the clock and mark the task done
+  tt status                  Show the current task and its elapsed time
+  tt edit                    Fix a task's name, project, status or times, or delete it
 
-  tt prompt        Print a sample prompt segment (not connected to your tasks yet)
-  tt doctor        Print OS, shell, terminal and path diagnostics
-  tt bench [runs]  Time "tt prompt" startup over N runs (default ${DEFAULT_BENCH_RUNS})
-  tt --version     Print the version
-  tt --help        Print this help
+  tt prompt                  Print a sample prompt segment (not connected to your tasks yet)
+  tt doctor                  Print OS, shell, terminal and path diagnostics
+  tt bench [runs]            Time "tt prompt" startup over N runs (default ${DEFAULT_BENCH_RUNS})
+  tt version, --version, -v  Print the version
+  tt help, --help, -h        Print this help
 `;
 
 /** Formats milliseconds as H:MM (the format the real prompt will use). */

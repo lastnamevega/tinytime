@@ -181,3 +181,71 @@ export function finishTask(tasks: Task[], id: string, now: Date): Task[] {
   if (!task || !(isRunning(task) || isPaused(task))) throw new Error("that task is no longer in progress");
   return [update(task, { status: "done", sessions: closeSessions(task, now) }, now)];
 }
+
+// --- Corrections (tt edit) ---
+
+const sessionEnd = (s: Session, now: Date) => (s.end === null ? now.getTime() : Date.parse(s.end));
+
+/**
+ * Why `session` can't be saved alongside the task's `others`, or undefined if
+ * it can. Only the session being changed is checked, so an odd old session
+ * never blocks fixing a different one.
+ */
+export function sessionProblem(session: Session, others: Session[], now: Date): string | undefined {
+  const start = Date.parse(session.start);
+  if (start > now.getTime()) return "A session can't start in the future";
+  if (session.end !== null) {
+    const end = Date.parse(session.end);
+    if (end < start) return "A session can't end before it starts";
+    if (end > now.getTime()) return "A session can't end in the future";
+  }
+  const end = sessionEnd(session, now);
+  const clash = others.find((o) => start < sessionEnd(o, now) && Date.parse(o.start) < end);
+  if (clash) return "It overlaps another session of this task";
+  // Two sessions that both start at the same moment overlap, even if zero-length.
+  if (others.some((o) => Date.parse(o.start) === start)) return "It overlaps another session of this task";
+  return undefined;
+}
+
+/** Marks a draft done or in progress. Done ends a running session now. */
+export function withStatus(task: Task, status: Status, now: Date): Task {
+  return { ...task, status, sessions: status === "done" ? closeSessions(task, now) : task.sessions };
+}
+
+/** The task as it is now, or an error if it changed since `draft` was loaded. */
+function unchangedSince(tasks: Task[], draft: Pick<Task, "id" | "updatedAt">): Task {
+  const current = tasks.find((t) => t.id === draft.id);
+  if (!current) throw new Error("that task was deleted meanwhile, probably on another computer. Nothing was saved.");
+  if (current.updatedAt !== draft.updatedAt) {
+    throw new Error("that task changed meanwhile, probably on another computer. Nothing was saved.");
+  }
+  return current;
+}
+
+/**
+ * Saves an edited copy of a task. `draft.updatedAt` must still be the task's
+ * updatedAt, so a change made meanwhile on another computer isn't overwritten.
+ */
+export function editTask(tasks: Task[], draft: Task, now: Date): Task[] {
+  const current = unchangedSince(tasks, draft);
+  if (!draft.sessions.length) throw new Error("a task needs at least one session");
+  if (draft.sessions.some((s) => s.end !== null && Date.parse(s.end) < Date.parse(s.start))) {
+    throw new Error("a session can't end before it starts");
+  }
+  if (draft.sessions.filter((s) => s.end === null).length > 1) throw new Error("only one session can be running");
+  const { name, project, status } = draft;
+  const sessions = [...draft.sessions].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  return [update(current, withStatus({ ...current, name, project, status, sessions }, status, now), now)];
+}
+
+/** Deletes a task, unless it changed since it was loaded. */
+export function deleteTask(tasks: Task[], draft: Pick<Task, "id" | "updatedAt">, now: Date): Task[] {
+  return [update(unchangedSince(tasks, draft), { deleted: true }, now)];
+}
+
+/** Other tasks with time that overlaps this one's, for a warning. */
+export function overlappingTasks(tasks: Task[], task: Task, now: Date): Task[] {
+  const overlaps = (a: Session, b: Session) =>
+    Date.parse(a.start) < sessionEnd(b, now) && Date.parse(b.start) < sessionEnd(a, now);
+  return tasks.filter((t) => t.id !== task.id && t.sessions.some((s) => task.sessions.some((own) => overlaps(s, own))));
+}

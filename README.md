@@ -2,7 +2,7 @@
 
 A personal time-tracking CLI. Design and build order: [PLAN.md](PLAN.md).
 
-**Status:** Phases 1 to 3 are built: `tt` tracks time with `start`, `pause`, `resume`, `stop`, and `status`. Editing, reports, and syncing between computers come next. CI checks Linux, macOS, and Windows on every push. See [TESTING.md](TESTING.md) for the cross-OS test plan.
+**Status:** Phases 1 to 4 are built: `tt` tracks time with `start`, `pause`, `resume`, `stop`, and `status`, and fixes mistakes with `edit`. Reports and syncing between computers come next. CI checks Linux, macOS, and Windows on every push. See [TESTING.md](TESTING.md) for the cross-OS test plan.
 
 ## Use
 
@@ -13,6 +13,9 @@ A personal time-tracking CLI. Design and build order: [PLAN.md](PLAN.md).
 | `tt resume` | Continue a paused task. Shows a list if there are several. |
 | `tt stop` | Stop the clock and mark the task done. With no timer running, choose a paused task to mark done. |
 | `tt status` | Show the current task and its total time |
+| `tt edit` | Choose a task, then rename it, change its project or status, change, add, or delete its sessions, or delete it. Times are typed as `HH:MM` or `YYYY-MM-DD HH:MM` in local time. Nothing is saved until "Save changes". |
+
+`tt help` (or `--help`, `-h`, or just `tt`) lists every command. `tt version` (or `--version`, `-v`) prints the version.
 
 Until Phase 6 adds setup, data is stored in a local folder, in a file named after the computer. `tt doctor` prints its location:
 
@@ -50,6 +53,9 @@ TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
 |---|---|
 | `src/index.ts` | Entry point, `prompt`, `doctor`, and `bench` |
 | `src/commands.ts` | The tracking commands and their menus |
+| `src/edit.ts` | `tt edit` and its menus |
+| `src/ui.ts` | Shared menu wrapper, output, and saving |
+| `src/time.ts` | Showing and parsing local times |
 | `src/tasks.ts` | Task model: merging, time calculations, and timer rules (pure functions) |
 | `src/store.ts` | Reading and appending the JSONL files |
 | `src/cli.ts` | Argument parsing and small pure helpers (no heavy imports) |

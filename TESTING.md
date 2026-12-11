@@ -49,7 +49,9 @@ These commands are used in the tests:
 | `tt prompt` | Prints `▶ ABC-123 Fix login redirect 1:23` with no trailing newline. Used for the startup and encoding tests. |
 | `tt bench [N]` | Runs `tt prompt` N times and prints min, median, p95, and max. |
 | `tt doctor` | Shows the OS, shell, terminal, TTY, locale, time zone, config folder, and a Unicode test line. |
-| `tt --version`, `tt --help` | |
+| `tt edit` | Fixes a task's name, project, status, or times, or deletes it. Used in section 7. **It saves data** too. |
+| `tt version`, `--version`, `-v` | Prints the version |
+| `tt help`, `--help`, `-h` | Prints the help. So does `tt` with no arguments. |
 
 Exit codes: `0` success, `1` nothing to do (such as `tt pause` with no timer) or another error, `2` usage error or no TTY, `130` cancelled with Ctrl+C or Esc.
 
@@ -148,7 +150,7 @@ Record whether SmartScreen or Defender showed a warning, and how long the **very
 | # | Step | Expected |
 |---|---|---|
 | S1 | `tt --version` | `tt 0.1.0 (bun 1.4.5, <os>-<arch>)` |
-| S2 | `tt --help` | Help text lists start, pause, resume, stop, status, prompt, doctor, bench |
+| S2 | `tt --help` | Help text lists start, pause, resume, stop, status, edit, prompt, doctor, bench, version, and help, with every accepted form of version and help |
 | S3 | `tt doctor` | All rows filled in. **`unicode test` shows ▶ ✔ ✖ ● ○ │ └ — é ü as real symbols, not `?` or boxes.** The `shell` row matches what you're using. `time zone` and `local time` are correct. |
 | S4 | `tt frobnicate`, then print the exit code (see table below) | Error on stderr, exit code `2` |
 | S5 | `tt start \| cat` (PowerShell: `tt start \| Out-String`) | Prints "needs an interactive terminal" and exits right away. It doesn't hang. |
@@ -279,7 +281,7 @@ Notes:
 
 ## 6. Phase 3: track a real day
 
-This is the last "Done when" item for Phase 3. Use your real data folder, not a scratch one, and keep Toggl running alongside: `tt` can't fix mistakes until Phase 4 or show reports until Phase 5.
+This is the last "Done when" item for Phase 3. Use your real data folder, not a scratch one, and keep Toggl running alongside: `tt` can't show reports until Phase 5. Mistakes can be fixed with `tt edit` (section 7).
 
 Over a full workday, do each of these at least once:
 
@@ -294,6 +296,25 @@ Over a full workday, do each of these at least once:
 | D7 | `tt status` a few times during the day | The task and its total time match Toggl |
 
 Note anything wrong, confusing, or slow, including wording and extra keypresses.
+
+## 7. Phase 4: fix mistakes
+
+This checks the Phase 4 "Done when" item: any mistake can be fixed without opening the data files. Use a [scratch data folder](#use-a-scratch-data-folder) to try each case first, then fix real mistakes as they happen during the day trial in section 6.
+
+| # | Steps | Expected |
+|---|---|---|
+| E1 | `tt edit`, type part of a project name | The list narrows to matching tasks, most recent first |
+| E2 | Rename a task, then "Save changes" | `Saved.` and the new name. `tt start` shows the new name in the recent list. |
+| E3 | Change a task's project to another or a new one | Its current project is preselected in the list |
+| E4 | Forgot to stop: `tt stop`, then `tt edit` → Change times → the last session → Change end, and type the real end as `HH:MM` | The total drops by the right amount |
+| E5 | Change an end to a minute before the start | "A session can't end before it starts" appears and the box stays open |
+| E6 | Forgot to start: Change times → Add a session… with a start and end earlier today | The session is added and counted |
+| E7 | Add a session that overlaps one of the same task | "It overlaps another session of this task" |
+| E8 | Add a session that overlaps a different task | It saves, with a note naming the other task |
+| E9 | On a running task: Change times → the running session → Set an end time | The timer stops. `tt status` shows nothing running and the task paused. |
+| E10 | Mark a done task as in progress, then a paused one as done | Each status changes; `tt resume` offers the first one |
+| E11 | Delete this task… → Yes | `Deleted:` and the name. It's gone from `tt start`, `tt resume`, and `tt edit`. |
+| E12 | Make a few changes, then press Esc | "Cancelled. Nothing was changed." and the task is as before |
 
 ## Go/no-go
 

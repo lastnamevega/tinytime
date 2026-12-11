@@ -2,18 +2,24 @@ import { describe, expect, test } from "bun:test";
 import {
   byRecency,
   cloneCandidates,
+  deleteTask,
+  editTask,
   elapsedMs,
   finishTask,
   isPaused,
   isRunning,
   mergeRecords,
+  overlappingTasks,
   parseLog,
   pausedTasks,
   pauseRunning,
   recentProjects,
   resumeTask,
   runningTasks,
+  sessionProblem,
   startTask,
+  withStatus,
+  type Session,
   type Task,
 } from "../src/tasks";
 
@@ -223,5 +229,81 @@ describe("actions", () => {
     expect(isRunning(after[0]!)).toBe(false);
     // ...and the session doesn't end before it starts.
     expect(after[0]!.sessions).toEqual([{ start: at("10:05").toISOString(), end: at("10:05").toISOString() }]);
+  });
+});
+
+describe("corrections", () => {
+  const span = (s: string): Session => task("x", [s]).sessions[0]!;
+
+  test("sessionProblem: ends before it starts, or in the future", () => {
+    const now = at("12:00");
+    expect(sessionProblem(span("10:00-09:59"), [], now)).toBe("A session can't end before it starts");
+    expect(sessionProblem(span("10:00-10:00"), [], now)).toBeUndefined();
+    expect(sessionProblem(span("11:00-12:01"), [], now)).toBe("A session can't end in the future");
+    expect(sessionProblem(span("12:01-"), [], now)).toBe("A session can't start in the future");
+    expect(sessionProblem(span("11:00-"), [], now)).toBeUndefined();
+  });
+
+  test("sessionProblem: overlaps with the task's other sessions, counting a running one up to now", () => {
+    const now = at("12:00");
+    const others = [span("09:00-10:00"), span("11:00-")];
+    expect(sessionProblem(span("10:00-11:00"), others, now)).toBeUndefined(); // touching is fine
+    expect(sessionProblem(span("09:59-10:30"), others, now)).toBe("It overlaps another session of this task");
+    expect(sessionProblem(span("11:30-11:45"), others, now)).toBe("It overlaps another session of this task");
+    expect(sessionProblem(span("08:00-"), [span("09:00-10:00")], now)).toBe("It overlaps another session of this task");
+    expect(sessionProblem(span("09:00-09:00"), [span("09:00-09:00")], now)).toBe("It overlaps another session of this task");
+  });
+
+  test("editing saves a newer copy with the changes and sorted sessions", () => {
+    const original = task("a", ["09:00-10:00", "11:00-12:00"]);
+    const draft = { ...original, name: "Renamed", project: "Admin", sessions: [span("13:00-14:00"), span("08:00-08:30")] };
+    const after = apply([original], editTask([original], draft, at("15:00")));
+    expect(after).toEqual([
+      { ...draft, sessions: [span("08:00-08:30"), span("13:00-14:00")], updatedAt: at("15:00").toISOString() },
+    ]);
+  });
+
+  test("marking a running task done ends its session; marking it in progress again leaves it paused", () => {
+    const running = task("a", ["09:00-"]);
+    const done = withStatus(running, "done", at("10:00"));
+    expect(done.sessions).toEqual([span("09:00-10:00")]);
+    expect(isPaused(withStatus(done, "in_progress", at("11:00")))).toBe(true);
+    const [saved] = editTask([running], { ...running, status: "done" }, at("10:30"));
+    expect(saved!.sessions).toEqual([span("09:00-10:30")]);
+  });
+
+  test("setting an end on the running session pauses the task", () => {
+    const running = task("a", ["09:00-"]);
+    const [saved] = editTask([running], { ...running, sessions: [span("09:00-09:45")] }, at("10:00"));
+    expect(isPaused(saved!)).toBe(true);
+  });
+
+  test("invalid drafts are refused", () => {
+    const t = task("a", ["09:00-10:00"]);
+    expect(() => editTask([t], { ...t, sessions: [] }, at("11:00"))).toThrow("at least one session");
+    expect(() => editTask([t], { ...t, sessions: [span("10:00-09:00")] }, at("11:00"))).toThrow("end before it starts");
+    expect(() => editTask([t], { ...t, sessions: [span("08:00-"), span("09:00-")] }, at("11:00"))).toThrow("only one");
+  });
+
+  test("a task changed or deleted meanwhile isn't overwritten", () => {
+    const t = task("a", ["09:00-10:00"]);
+    const elsewhere = { ...t, name: "Changed elsewhere", updatedAt: at("10:30").toISOString() };
+    expect(() => editTask([elsewhere], { ...t, name: "Mine" }, at("11:00"))).toThrow("changed meanwhile");
+    expect(() => editTask([], t, at("11:00"))).toThrow("deleted meanwhile");
+    expect(() => deleteTask([elsewhere], t, at("11:00"))).toThrow("changed meanwhile");
+  });
+
+  test("deleting appends a deleted copy, and the task disappears", () => {
+    const t = task("a", ["09:00-10:00"]);
+    const other = task("b", ["10:00-11:00"]);
+    const changes = deleteTask([t, other], t, at("12:00"));
+    expect(changes).toEqual([{ ...t, deleted: true, updatedAt: at("12:00").toISOString() }]);
+    expect(apply([t, other], changes)).toEqual([other]);
+  });
+
+  test("overlappingTasks finds other tasks whose time overlaps", () => {
+    const edited = task("a", ["09:00-10:00"]);
+    const tasks = [edited, task("b", ["09:30-09:45"]), task("c", ["10:00-11:00"]), task("d", ["08:00-"])];
+    expect(overlappingTasks(tasks, edited, at("12:00")).map((t) => t.id)).toEqual(["b", "d"]);
   });
 });

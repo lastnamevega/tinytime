@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_BENCH_RUNS, formatElapsed, parseArgs, summarize } from "../src/cli";
+import { DEFAULT_BENCH_RUNS, formatElapsed, HELP, parseArgs, summarize } from "../src/cli";
 
 describe("parseArgs", () => {
   test("tracking commands", () => {
@@ -23,6 +23,15 @@ describe("parseArgs", () => {
     for (const bad of ["0", "-1", "1.5", "abc", "1001"]) {
       expect(parseArgs(["bench", bad]).kind).toBe("error");
     }
+  });
+
+  test("every form the help lists is accepted", () => {
+    const forms = HELP.split("\n")
+      .filter((l) => l.startsWith("  tt"))
+      .flatMap((l) => l.trim().split(/\s{2,}/)[0]!.split(", "))
+      .map((f) => f.replace(/^tt\b ?/, "").replace(" [runs]", "").split(" ").filter(Boolean));
+    expect(forms).toContainEqual(["--version"]);
+    for (const args of forms) expect(parseArgs(args).kind).not.toBe("error");
   });
 
   test("unknown command is an error", () => {

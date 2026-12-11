@@ -1,0 +1,107 @@
+// Shared pieces of the interactive commands: menus, output, and saving changes.
+
+import { formatElapsed } from "./cli";
+import { appendTasks, dataDir, loadTasks } from "./store";
+import { elapsedMs, isRunning, type Task } from "./tasks";
+
+/** Ends a command early with a message and exit code. */
+export class Exit extends Error {
+  constructor(message: string, readonly code: number) {
+    super(message);
+  }
+}
+
+/**
+ * Applies a change and returns the changed copies.
+ * It reloads first, because the data may have changed while a menu was open.
+ */
+export async function save(change: (tasks: Task[], now: Date) => Task[]): Promise<{ changed: Task[]; now: Date }> {
+  const dir = dataDir();
+  const { tasks } = await loadTasks(dir);
+  const now = new Date();
+  const changed = change(tasks, now);
+  appendTasks(dir, changed);
+  return { changed, now };
+}
+
+/** Like save, but returns one line describing each changed task. */
+export async function commit(change: (tasks: Task[], now: Date) => Task[]): Promise<string[]> {
+  const { changed, now } = await save(change);
+  return changed.map((t) => describe(t, now));
+}
+
+export function describe(t: Task, now: Date): string {
+  const prefix = t.deleted ? "Deleted:" : isRunning(t) ? "▶" : t.status === "done" ? "✔ Done:" : "Paused:";
+  return `${prefix} ${t.name} · ${t.project} · ${formatElapsed(elapsedMs(t, now))}`;
+}
+
+export function taskOptions(tasks: Task[]) {
+  const now = new Date();
+  return tasks.map((t) => ({ value: t.id, label: t.name, hint: `${t.project} · ${formatElapsed(elapsedMs(t, now))}` }));
+}
+
+export function print(lines: string[]) {
+  process.stdout.write(lines.join("\n") + "\n");
+}
+
+export type Option = { value: string; label: string; hint?: string };
+export type Menu = Awaited<ReturnType<typeof openMenu>>;
+
+/** Thin wrapper over @clack/prompts that turns Ctrl+C and Esc into an Exit. */
+export async function openMenu(command: string) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new Exit(`${command} needs an interactive terminal here (stdin and stdout must be a TTY)`, 2);
+  }
+  const p = await import("@clack/prompts");
+  const orCancel = <T>(value: T): Exclude<T, symbol> => {
+    if (typeof value !== "symbol") return value as Exclude<T, symbol>;
+    p.cancel("Cancelled. Nothing was changed.");
+    throw new Exit("", 130);
+  };
+  return {
+    async select(message: string, options: Option[], initialValue?: string) {
+      return orCancel(await p.select({ message, options, initialValue }));
+    },
+    /** A list filtered by typing. Matches names and hints. */
+    async search(message: string, options: Option[]) {
+      return orCancel(await p.autocomplete({ message, options, maxItems: 10, placeholder: "Type to search" }));
+    },
+    async text(message: string, what: string, initialValue?: string) {
+      const typed = await p.text({
+        message,
+        initialValue,
+        validate: (v) => (v?.trim() ? undefined : `${what} can't be empty`),
+      });
+      return orCancel(typed).trim();
+    },
+    /** Free text checked by `check`, which returns an error message or undefined. */
+    async input(message: string, check: (value: string) => string | undefined, opts: { initialValue?: string; placeholder?: string } = {}) {
+      return orCancel(await p.text({ message, ...opts, validate: (v) => check(v ?? "") })).trim();
+    },
+    async confirm(message: string) {
+      return orCancel(await p.confirm({ message, initialValue: false }));
+    },
+    warn(message: string) {
+      p.log.warn(message);
+    },
+    close(lines: string[]) {
+      p.outro(lines.join("\n   "));
+    },
+  };
+}
+
+/** Picks a project, most recent first. `current` (or else the most recent) is preselected. */
+export async function chooseProject(menu: Menu, projects: string[], current?: string): Promise<string> {
+  if (projects.length) {
+    // Values are indexes, so no project name can clash with "New project…".
+    // The most recent project comes first, which preselects it.
+    const at = current === undefined ? -1 : projects.indexOf(current);
+    const choice = await menu.select(
+      "Project",
+      [...projects.map((label, i) => ({ value: String(i), label })), { value: "new", label: "New project…" }],
+      at >= 0 ? String(at) : undefined,
+    );
+    if (choice !== "new") return projects[Number(choice)]!;
+  }
+  return menu.text("Project name", "Project");
+}
