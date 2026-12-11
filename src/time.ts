@@ -47,14 +47,18 @@ export function parseLocalDate(input: string): Date | string {
   return date;
 }
 
-export const TIME_FORMAT_HINT ="HH:MM or YYYY-MM-DD HH:MM";
+export const TIME_FORMAT_HINT = "HH:MM or YYYY-MM-DD HH:MM, with AM/PM or 24-hour";
 
 /**
  * Parses a local time typed as "HH:MM" (on the same day as `day`) or
- * "YYYY-MM-DD HH:MM". Returns an error message instead if it can't.
+ * "YYYY-MM-DD HH:MM". Either can end in AM or PM, and then the minutes are
+ * optional ("2pm"). Without AM or PM it's a 24-hour time. Returns an error
+ * message instead if it can't.
  */
 export function parseLocalTime(input: string, day: Date): Date | string {
-  const text = input.trim();
+  const half = /^(.*\d)\s*([ap])\.?m\.?$/i.exec(input.trim());
+  // "2pm" means "2:00pm".
+  const text = half ? half[1]!.replace(/(^|[ T])(\d{1,2})$/, "$1$2:00") : input.trim();
   const full = /^(\d{4})-(\d{1,2})-(\d{1,2})[ T]+(\d{1,2}):(\d{2})$/.exec(text);
   const short = /^(\d{1,2}):(\d{2})$/.exec(text);
   let y: number, mo: number, d: number, h: number, mi: number;
@@ -63,6 +67,12 @@ export function parseLocalTime(input: string, day: Date): Date | string {
     [y, mo, d] = [day.getFullYear(), day.getMonth() + 1, day.getDate()];
     [h, mi] = short.slice(1).map(Number) as [number, number];
   } else return `Use ${TIME_FORMAT_HINT}`;
+
+  if (half) {
+    if (h < 1 || h > 12) return "With AM or PM, the hour must be from 1 to 12";
+    // 12 AM is midnight and 12 PM is noon.
+    h = (h % 12) + (half[2]!.toLowerCase() === "p" ? 12 : 0);
+  }
 
   if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return `Not a valid time. Use ${TIME_FORMAT_HINT}`;
   const date = new Date(y, mo - 1, d, h, mi);

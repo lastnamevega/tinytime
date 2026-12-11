@@ -167,7 +167,7 @@ Build `edit`, including deletion. Reject sessions that end before they start.
 **Results:** Built, with unit tests for the rules below and PTY tests for renaming, fixing an end time, adding a session, deleting, and cancelling. Still to do: fix some real mistakes with it (see [TESTING.md](TESTING.md), section 7). Details the plan left open:
 - `tt edit` lists every task, most recent first. Typing filters by name, project, or date.
 - Changes are collected and saved together with "Save changes". Ctrl+C or Esc at any point saves nothing.
-- Times are typed in local time, as `HH:MM` or `YYYY-MM-DD HH:MM`. `HH:MM` means the same day as the time being changed; for a new session, today for the start and the start's day for the end. A prefilled time left as it is keeps its seconds.
+- Times are typed in local time, as `HH:MM` or `YYYY-MM-DD HH:MM`. Either can end in AM or PM (`2:30 PM`, `2pm`); otherwise it's a 24-hour time. Times are always shown in 24-hour time. `HH:MM` means the same day as the time being changed; for a new session, today for the start and the start's day for the end. A prefilled time left as it is keeps its seconds.
 - A changed or added session is rejected if it ends before it starts, is in the future, overlaps another session of the same task, or uses a time skipped by a clock change. Overlapping another task is allowed, and noted after saving.
 - A task's only session can't be deleted; delete the task instead. Deleting asks for confirmation. Earlier copies stay in the log, but there's no undelete command.
 - Marking a running task done stops its timer, and setting an end on the running session pauses it. `edit` never starts a timer, so the one-timer rule still holds.

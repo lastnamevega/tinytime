@@ -152,8 +152,8 @@ async function newSession(menu: Menu, others: Session[]): Promise<Session> {
 
 /**
  * Asks for a local time and returns it as UTC ISO. `current` is prefilled, and
- * if it's left as it was, kept exactly (with its seconds). A time typed as
- * HH:MM is on the same day as `day`. `toSession` builds the session to check.
+ * if it's left as it was, kept exactly (with its seconds). A time typed
+ * without a date is on the same day as `day`. `toSession` builds the session to check.
  */
 async function askTime(
   menu: Menu,
@@ -173,7 +173,7 @@ async function askTime(
     const iso = resolve(input);
     if (typeof iso !== "string") return iso.error;
     const problem = sessionProblem(toSession(iso), others, new Date());
-    const sameDayOnly = /^\s*\d{1,2}:\d{2}\s*$/.test(input);
+    const sameDayOnly = !input.includes("-"); // it parsed, so a dash means a date
     if (problem === "A session can't end before it starts" && sameDayOnly) {
       return `${problem}. For a later day, type the date too (${formatDate(day)} is assumed).`;
     }

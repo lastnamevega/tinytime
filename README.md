@@ -13,7 +13,7 @@ A personal time-tracking CLI. Design and build order: [PLAN.md](PLAN.md).
 | `tt resume` | Continue a paused task. Shows a list if there are several. |
 | `tt stop` | Stop the clock and mark the task done. With no timer running, choose a paused task to mark done. |
 | `tt status` | Show the current task and its total time |
-| `tt edit` | Choose a task, then rename it, change its project or status, change, add, or delete its sessions, or delete it. Times are typed as `HH:MM` or `YYYY-MM-DD HH:MM` in local time. Nothing is saved until "Save changes". |
+| `tt edit` | Choose a task, then rename it, change its project or status, change, add, or delete its sessions, or delete it. Times are typed as `HH:MM` or `YYYY-MM-DD HH:MM` in local time, either 24-hour or with AM/PM (`14:30`, `2:30 PM`, `2pm`), and shown in 24-hour time. Nothing is saved until "Save changes". |
 | `tt report` | Show time per task and per project. Asks for the first and last day, both prefilled with today. Clear the first to start from the first entry. |
 | `tt report --from 2026-10-01 --to 2026-12-31` | The same without asking. Both days are included. Without `--to` it ends today; without `--from` it starts at the first entry. |
 | `tt report --combined` | Add tasks with the same name and project together. Works with or without dates. Otherwise each task has its own line. |
