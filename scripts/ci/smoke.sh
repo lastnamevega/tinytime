@@ -29,7 +29,7 @@ esac
 
 # S2: help lists the commands.
 help=$("$tt" --help) || fail "S2 --help exited $?"
-for word in start pause resume stop status edit prompt doctor bench version help --version -v --help -h; do
+for word in start pause resume stop status edit report prompt doctor bench version help --version -v --help -h; do
   case "$help" in *"$word"*) ;; *) fail "S2 --help doesn't mention '$word'" ;; esac
 done
 pass "S2 --help"

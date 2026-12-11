@@ -127,6 +127,27 @@ describe("tracking without menus", () => {
     expect((await saved()).every((t) => t.sessions.length === 1 && t.status === "in_progress")).toBe(true);
   });
 
+  test("report with dates, and its errors", async () => {
+    // Compiled executables ignore TZ on Windows and use the system's zone, so
+    // these are around midday UTC: the same date nearly everywhere. Sessions
+    // crossing midnight are tested in report.test.ts.
+    const day = (d: number, h: number) => new Date(Date.UTC(2026, 0, d, h)).toISOString();
+    await seed(
+      seedTask("Café review", "Website", 0, { sessions: [{ start: day(5, 11), end: day(5, 13) }] }),
+      seedTask("Invoices", "Admin", 0, { sessions: [{ start: day(6, 10), end: day(6, 13) }] }),
+    );
+    const all = "3:00  Admin\n└─ 3:00  Invoices\n\n2:00  Website\n└─ 2:00  Café review\n\n5:00  Total\n";
+    expect(run(["report", "--to", "2026-01-31"])).toEqual({ code: 0, out: `Report: 2026-01-05 to 2026-01-31\n\n${all}`, err: "" });
+    expect(run(["report", "--from", "2026-01-05", "--to", "2026-01-05"]).out).toBe(
+      "Report: 2026-01-05 to 2026-01-05\n\n2:00  Website\n└─ 2:00  Café review\n\n2:00  Total\n",
+    );
+    expect(run(["report", "--from=2026-01-07", "--to=2026-01-08"]).out).toContain("No time was tracked.");
+    expect(run(["report", "--from", "monday"])).toMatchObject({ code: 2, out: "", err: expect.stringContaining("YYYY-MM-DD") });
+    expect(run(["report", "--from", "2026-01-07", "--to", "2026-01-06"])).toMatchObject({ code: 2, out: "" });
+    // Without dates it asks for them, which needs a terminal.
+    expect(run(["report"])).toMatchObject({ code: 2, out: "", err: expect.stringContaining("tt report --from") });
+  }, 30_000);
+
   test("unreadable data is reported, and the rest still works", async () => {
     await Bun.write(path.join(dataDir, "broken.jsonl"), "{oops\n" + JSON.stringify(seedTask("A", "Admin", 1)) + "\n");
     const r = run(["status"]);
@@ -270,6 +291,53 @@ describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
       expect(await saved()).toEqual([]);
     }
   }, 20_000);
+
+  describe("report", () => {
+    const old = { sessions: [{ start: new Date(2026, 0, 5, 9).toISOString(), end: new Date(2026, 0, 5, 11).toISOString() }] };
+
+    test("pressing Enter throughout reports today, with tasks kept separate", async () => {
+      const now = { sessions: [{ start: new Date().toISOString(), end: null }] };
+      await seed(
+        seedTask("Old", "Admin", 0, old),
+        seedTask("Now", "Website", 0, now),
+        seedTask("Now", "Website", 0, { ...now, id: "Now again" }),
+      );
+      const r = await drive(
+        [
+          { waitFor: "Start date", send: KEY.enter },
+          { waitFor: "End date", send: KEY.enter },
+          { waitFor: "● No", send: KEY.enter },
+        ],
+        ["report"],
+      );
+      expect(r.code).toBe(0);
+      expect(r.after).toMatch(/Report: (\d{4}-\d\d-\d\d) to \1/);
+      expect(r.after).toMatch(/├─ 0:00  Now \(started .*, running\)/);
+      expect(r.after).toMatch(/└─ 0:00  Now \(started .*, running\)/);
+      expect(r.after).not.toContain("Old");
+    }, 20_000);
+
+    test("a cleared start date means the first entry; bad dates are rejected until fixed; tasks can be combined", async () => {
+      await seed(seedTask("Old", "Admin", 0, old), seedTask("Old", "Admin", 0, { ...old, id: "Old again" }));
+      const r = await drive(
+        [
+          { waitFor: "Start date", send: CLEAR + "monday" },
+          { waitFor: "monday", send: KEY.enter },
+          { waitFor: "isn't a date", send: CLEAR },
+          { waitFor: "first entry", send: KEY.enter },
+          { waitFor: "End date", send: CLEAR + "2026-01-31" },
+          { waitFor: "2026-01-31", send: KEY.enter },
+          { waitFor: "Combine tasks", send: KEY.left },
+          { waitFor: "● Yes", send: KEY.enter },
+        ],
+        ["report"],
+      );
+      expect(r.code).toBe(0);
+      expect(r.after).toContain("Report: 2026-01-05 to 2026-01-31");
+      expect(r.after).toContain("└─ 4:00  Old (2 tasks)");
+      expect(r.after).toContain("4:00  Total");
+    }, 20_000);
+  });
 
   describe("edit", () => {
     const local = (iso: string, minutes = 0) => formatDateTime(new Date(Date.parse(iso) + minutes * 60_000));

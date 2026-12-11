@@ -30,6 +30,8 @@ async function main(cmd: Command) {
       return runBench(cmd.runs);
     case "track":
       return (await import("./commands")).runTracking(cmd.command);
+    case "report":
+      return (await import("./commands")).runReport(cmd.options);
     case "error":
       process.stderr.write(`tt: ${cmd.message}\n`);
       process.exitCode = 2;

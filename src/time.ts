@@ -27,7 +27,27 @@ export function formatSession(s: Session): string {
   return `${formatDateTime(start)}–${formatDate(end) === formatDate(start) ? formatTime(end) : formatDateTime(end)}`;
 }
 
-export const TIME_FORMAT_HINT = "HH:MM or YYYY-MM-DD HH:MM";
+/** The first moment of a local day. That isn't 00:00 if the clocks skip it. */
+export const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+/** The first moment of the next local day: 23 or 25 hours later when clocks change. */
+export const nextDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+
+export const DATE_FORMAT_HINT = "YYYY-MM-DD";
+
+/** Parses a local date, as the start of that day. Returns an error message instead if it can't. */
+export function parseLocalDate(input: string): Date | string {
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(input.trim());
+  if (!match) return `"${input.trim()}" isn't a date. Use ${DATE_FORMAT_HINT}`;
+  const [y, mo, d] = match.slice(1).map(Number) as [number, number, number];
+  const date = new Date(y, mo - 1, d);
+  if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== d) {
+    return `${match[1]}-${pad(mo)}-${pad(d)} isn't a real date`;
+  }
+  return date;
+}
+
+export const TIME_FORMAT_HINT ="HH:MM or YYYY-MM-DD HH:MM";
 
 /**
  * Parses a local time typed as "HH:MM" (on the same day as `day`) or

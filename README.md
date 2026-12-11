@@ -2,7 +2,7 @@
 
 A personal time-tracking CLI. Design and build order: [PLAN.md](PLAN.md).
 
-**Status:** Phases 1 to 4 are built: `tt` tracks time with `start`, `pause`, `resume`, `stop`, and `status`, and fixes mistakes with `edit`. Reports and syncing between computers come next. CI checks Linux, macOS, and Windows on every push. See [TESTING.md](TESTING.md) for the cross-OS test plan.
+**Status:** Phases 1 to 5 are built: `tt` tracks time with `start`, `pause`, `resume`, `stop`, and `status`, fixes mistakes with `edit`, and adds up time with `report`. Syncing between computers comes next. CI checks Linux, macOS, and Windows on every push. See [TESTING.md](TESTING.md) for the cross-OS test plan.
 
 ## Use
 
@@ -14,6 +14,9 @@ A personal time-tracking CLI. Design and build order: [PLAN.md](PLAN.md).
 | `tt stop` | Stop the clock and mark the task done. With no timer running, choose a paused task to mark done. |
 | `tt status` | Show the current task and its total time |
 | `tt edit` | Choose a task, then rename it, change its project or status, change, add, or delete its sessions, or delete it. Times are typed as `HH:MM` or `YYYY-MM-DD HH:MM` in local time. Nothing is saved until "Save changes". |
+| `tt report` | Show time per task and per project. Asks for the first and last day, both prefilled with today. Clear the first to start from the first entry. |
+| `tt report --from 2026-10-01 --to 2026-12-31` | The same without asking. Both days are included. Without `--to` it ends today; without `--from` it starts at the first entry. |
+| `tt report --combined` | Add tasks with the same name and project together. Works with or without dates. Otherwise each task has its own line. |
 
 `tt help` (or `--help`, `-h`, or just `tt`) lists every command. `tt version` (or `--version`, `-v`) prints the version.
 
@@ -54,8 +57,9 @@ TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
 | `src/index.ts` | Entry point, `prompt`, `doctor`, and `bench` |
 | `src/commands.ts` | The tracking commands and their menus |
 | `src/edit.ts` | `tt edit` and its menus |
+| `src/report.ts` | `tt report`: its form, date ranges, totals, and output |
 | `src/ui.ts` | Shared menu wrapper, output, and saving |
-| `src/time.ts` | Showing and parsing local times |
+| `src/time.ts` | Showing and parsing local times and dates |
 | `src/tasks.ts` | Task model: merging, time calculations, and timer rules (pure functions) |
 | `src/store.ts` | Reading and appending the JSONL files |
 | `src/cli.ts` | Argument parsing and small pure helpers (no heavy imports) |

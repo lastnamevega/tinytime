@@ -3,8 +3,17 @@
 
 export type TrackingCommand = "start" | "pause" | "resume" | "stop" | "status" | "edit";
 
+export interface ReportOptions {
+  /** Dates as typed. src/report.ts checks them. */
+  from?: string;
+  to?: string;
+  /** Add tasks with the same name and project together. */
+  combined?: boolean;
+}
+
 export type Command =
   | { kind: "track"; command: TrackingCommand }
+  | { kind: "report"; options: ReportOptions }
   | { kind: "prompt" }
   | { kind: "doctor" }
   | { kind: "bench"; runs: number }
@@ -26,6 +35,8 @@ export function parseArgs(argv: string[]): Command {
       // Reject rather than ignore: `tt start Some name` would look like it worked.
       if (rest.length) return { kind: "error", message: `${cmd}: unexpected argument "${rest[0]}"` };
       return { kind: "track", command: cmd };
+    case "report":
+      return parseReportArgs(rest);
     case "prompt":
       return { kind: "prompt" };
     case "doctor":
@@ -52,6 +63,26 @@ export function parseArgs(argv: string[]): Command {
   }
 }
 
+/** Accepts "--from DATE" and "--from=DATE", the same for --to, and --combined. */
+function parseReportArgs(args: string[]): Command {
+  const error = (message: string): Command => ({ kind: "error", message: `report: ${message}` });
+  const options: ReportOptions = {};
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--combined") {
+      options.combined = true;
+      continue;
+    }
+    const match = /^--(from|to)(?:=(.*))?$/.exec(args[i]!);
+    if (!match) return error(`unexpected argument "${args[i]}"`);
+    const name = match[1] as "from" | "to";
+    const value = match[2] ?? args[++i];
+    if (!value?.trim() || value.startsWith("--")) return error(`--${name} needs a date, such as --${name} 2026-12-31`);
+    if (options[name] !== undefined) return error(`--${name} was given twice`);
+    options[name] = value;
+  }
+  return { kind: "report", options };
+}
+
 export const HELP = `tt — TinyTime
 
 Usage:
@@ -61,6 +92,10 @@ Usage:
   tt stop                    Stop the clock and mark the task done
   tt status                  Show the current task and its elapsed time
   tt edit                    Fix a task's name, project, status or times, or delete it
+  tt report                  Show time per task and project. Asks for the dates, unless given:
+      --from YYYY-MM-DD      First day (if left out: the first entry)
+      --to YYYY-MM-DD        Last day, included (if left out: today)
+      --combined             Add tasks with the same name and project together
 
   tt prompt                  Print a sample prompt segment (not connected to your tasks yet)
   tt doctor                  Print OS, shell, terminal and path diagnostics

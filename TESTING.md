@@ -50,6 +50,7 @@ These commands are used in the tests:
 | `tt bench [N]` | Runs `tt prompt` N times and prints min, median, p95, and max. |
 | `tt doctor` | Shows the OS, shell, terminal, TTY, locale, time zone, config folder, and a Unicode test line. |
 | `tt edit` | Fixes a task's name, project, status, or times, or deletes it. Used in section 7. **It saves data** too. |
+| `tt report` | Shows time per task and per project for a date range. Used in section 8. |
 | `tt version`, `--version`, `-v` | Prints the version |
 | `tt help`, `--help`, `-h` | Prints the help. So does `tt` with no arguments. |
 
@@ -150,7 +151,7 @@ Record whether SmartScreen or Defender showed a warning, and how long the **very
 | # | Step | Expected |
 |---|---|---|
 | S1 | `tt --version` | `tt 0.1.0 (bun 1.4.5, <os>-<arch>)` |
-| S2 | `tt --help` | Help text lists start, pause, resume, stop, status, edit, prompt, doctor, bench, version, and help, with every accepted form of version and help |
+| S2 | `tt --help` | Help text lists start, pause, resume, stop, status, edit, report, prompt, doctor, bench, version, and help, with every accepted form of version and help |
 | S3 | `tt doctor` | All rows filled in. **`unicode test` shows ▶ ✔ ✖ ● ○ │ └ — é ü as real symbols, not `?` or boxes.** The `shell` row matches what you're using. `time zone` and `local time` are correct. |
 | S4 | `tt frobnicate`, then print the exit code (see table below) | Error on stderr, exit code `2` |
 | S5 | `tt start \| cat` (PowerShell: `tt start \| Out-String`) | Prints "needs an interactive terminal" and exits right away. It doesn't hang. |
@@ -281,7 +282,7 @@ Notes:
 
 ## 6. Phase 3: track a real day
 
-This is the last "Done when" item for Phase 3. Use your real data folder, not a scratch one, and keep Toggl running alongside: `tt` can't show reports until Phase 5. Mistakes can be fixed with `tt edit` (section 7).
+This is the last "Done when" item for Phase 3. Use your real data folder, not a scratch one, and keep Toggl running alongside, to compare the reports afterwards (section 8). Mistakes can be fixed with `tt edit` (section 7).
 
 Over a full workday, do each of these at least once:
 
@@ -315,6 +316,20 @@ This checks the Phase 4 "Done when" item: any mistake can be fixed without openi
 | E10 | Mark a done task as in progress, then a paused one as done | Each status changes; `tt resume` offers the first one |
 | E11 | Delete this task… → Yes | `Deleted:` and the name. It's gone from `tt start`, `tt resume`, and `tt edit`. |
 | E12 | Make a few changes, then press Esc | "Cancelled. Nothing was changed." and the task is as before |
+
+## 8. Phase 5: reports
+
+The calculations are covered by unit tests. This checks the form, which has no automated test on Windows, and the totals against real data. Reports never change any data, so use your real data folder.
+
+| # | Steps | Expected |
+|---|---|---|
+| R1 | `tt report` → Enter → Enter → Enter | Both dates are prefilled with today, and "No" is preselected for combining tasks. The report shows today's tasks branching off their projects, each on its own line. A running task says `(running)`. |
+| R2 | `tt report`, clear the start date → Enter → Enter → Enter | "first entry" shows in the empty box. The report starts on the day of your first entry. |
+| R3 | `tt report`, type `monday` as the start date → Enter | A message asks for YYYY-MM-DD and the box stays open |
+| R4 | `tt report`, type an end date before the start date → Enter | A message says the start date is after the end date |
+| R5 | `tt report --from` with the first day of the day trial | The totals per task and per project match Toggl |
+| R6 | `tt report --to` with today's date, piped to a file | The file has the same report, with accented names intact |
+| R7 | With two tasks of the same name and project today: `tt report`, then again with "Yes" for combining | First they have a line each, with the time they started. Then they share one line that says `(2 tasks)`. The totals are the same. |
 
 ## Go/no-go
 

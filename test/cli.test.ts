@@ -9,6 +9,18 @@ describe("parseArgs", () => {
     }
   });
 
+  test("report dates", () => {
+    const [from, to] = ["2026-10-01", "2026-12-31"];
+    expect(parseArgs(["report"])).toEqual({ kind: "report", options: {} });
+    expect(parseArgs(["report", "--from", from])).toEqual({ kind: "report", options: { from } });
+    expect(parseArgs(["report", `--to=${to}`, "--from", from])).toEqual({ kind: "report", options: { from, to } });
+    expect(parseArgs(["report", "--combined"])).toEqual({ kind: "report", options: { combined: true } });
+    expect(parseArgs(["report", "--combined", "--to", to])).toEqual({ kind: "report", options: { to, combined: true } });
+    for (const bad of [[from], ["--combined=no"],["--from"], ["--from="], ["--from", "--to", to], ["--to", to, "--to", to], ["--since", from]]) {
+      expect(parseArgs(["report", ...bad])).toMatchObject({ kind: "error", message: expect.stringMatching(/^report: /) });
+    }
+  });
+
   test("simple commands", () => {
     expect(parseArgs([])).toEqual({ kind: "help" });
     expect(parseArgs(["prompt"])).toEqual({ kind: "prompt" });

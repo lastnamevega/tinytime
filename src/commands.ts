@@ -1,8 +1,10 @@
-// The tracking commands: start, pause, resume, stop, status, and edit.
+// The tracking commands: start, pause, resume, stop, status, and edit. Also
+// runs edit (src/edit.ts) and report (src/report.ts).
 // Loaded with a dynamic import so `tt prompt` never evaluates it.
 
-import { formatElapsed, type TrackingCommand } from "./cli";
+import { formatElapsed, type ReportOptions, type TrackingCommand } from "./cli";
 import { edit } from "./edit";
+import { report } from "./report";
 import { dataDir, loadTasks } from "./store";
 import {
   cloneCandidates,
@@ -28,11 +30,15 @@ const COMMANDS: Record<TrackingCommand, (tasks: Task[]) => Promise<void> | void>
   edit,
 };
 
-export async function runTracking(command: TrackingCommand): Promise<void> {
+export const runTracking = (command: TrackingCommand) => withTasks(COMMANDS[command]);
+export const runReport = (options: ReportOptions) => withTasks((tasks) => report(tasks, options));
+
+/** Loads the tasks, runs a command on them, and turns an Exit into its message and code. */
+async function withTasks(run: (tasks: Task[]) => Promise<void> | void): Promise<void> {
   try {
     const { tasks, unreadable } = await loadTasks(dataDir());
     if (unreadable.length) process.stderr.write(`tt: skipped unreadable data: ${unreadable.join(", ")}\n`);
-    await COMMANDS[command](tasks);
+    await run(tasks);
   } catch (err) {
     if (!(err instanceof Exit)) throw err;
     if (err.message) process.stderr.write(`tt: ${err.message}\n`);

@@ -47,10 +47,14 @@ export function print(lines: string[]) {
 export type Option = { value: string; label: string; hint?: string };
 export type Menu = Awaited<ReturnType<typeof openMenu>>;
 
-/** Thin wrapper over @clack/prompts that turns Ctrl+C and Esc into an Exit. */
-export async function openMenu(command: string) {
+/**
+ * Thin wrapper over @clack/prompts that turns Ctrl+C and Esc into an Exit.
+ * `alternative` says what to do instead if there's no terminal.
+ */
+export async function openMenu(command: string, alternative?: string) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    throw new Exit(`${command} needs an interactive terminal here (stdin and stdout must be a TTY)`, 2);
+    const message = `${command} needs an interactive terminal here (stdin and stdout must be a TTY)`;
+    throw new Exit(alternative ? `${message}. ${alternative}` : message, 2);
   }
   const p = await import("@clack/prompts");
   const orCancel = <T>(value: T): Exclude<T, symbol> => {

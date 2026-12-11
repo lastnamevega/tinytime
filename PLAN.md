@@ -2,7 +2,7 @@
 
 TinyTime is a personal time-tracking CLI that replaces Toggl for one user. The executable is `tt`.
 
-**Status:** Phases 1 and 2 are done. CI passes on Linux, Windows, and macOS, so TinyTime stays on Bun. Phases 3 and 4 are built and need real use. Phase 5 is next.
+**Status:** Phases 1 and 2 are done. CI passes on Linux, Windows, and macOS, so TinyTime stays on Bun. Phases 3 to 5 are built and need real use. Phase 6 is next.
 
 ## Goals
 
@@ -178,6 +178,15 @@ Build `edit`, including deletion. Reject sessions that end before they start.
 Build `report` with the interactive form and the `--from` and `--to` options.
 
 **Done when:** totals are correct per task and per project, with tests for inclusive dates, sessions crossing midnight, and daylight saving changes.
+
+**Results:** Built, with unit tests for every item above and PTY tests for the form. Still to do: compare a real report with Toggl (see [TESTING.md](TESTING.md), section 8). Details the plan left open:
+- Tasks branch off below their project, most time first.
+- Every task has its own line. Tasks with the same name and project also show when they started, to tell them apart. `--combined`, or a question in the form (No by default), adds them together on one line instead, with the number of tasks.
+- Times are cut to whole minutes only when shown, so the lines can add up to slightly less than a total.
+- If two tasks overlap, each counts its full time.
+- A task is marked as running only if its running session is inside the range.
+- In the form, clearing the end date means today.
+- A report that starts from the first entry shows that entry's date at the top.
 
 ### Phase 6: Multiple computers and prompt
 
