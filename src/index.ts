@@ -7,7 +7,7 @@
 
 import os from "node:os";
 import path from "node:path";
-import { HELP, formatElapsed, parseArgs, summarize, type Command } from "./cli";
+import { HELP, parseArgs, summarize, type Command } from "./cli";
 import pkg from "../package.json" with { type: "json" };
 
 // No top-level await: `--bytecode` builds are CommonJS.
@@ -29,9 +29,13 @@ async function main(cmd: Command) {
     case "bench":
       return runBench(cmd.runs);
     case "track":
-      return (await import("./commands")).runTracking(cmd.command);
+      return (await import("./commands")).runTracking(cmd.command, cmd.options);
     case "report":
       return (await import("./commands")).runReport(cmd.options);
+    case "setup":
+      return (await import("./commands")).runSetupCommand(cmd.options);
+    case "init":
+      return void process.stdout.write((await import("./shells")).INIT[cmd.shell]);
     case "error":
       process.stderr.write(`tt: ${cmd.message}\n`);
       process.exitCode = 2;
@@ -39,11 +43,15 @@ async function main(cmd: Command) {
   }
 }
 
-function runPrompt() {
-  // Stand-in for the real segment: a non-ASCII glyph checks prompt encoding,
-  // the elapsed time checks the H:MM format.
-  const sampleStart = Date.now() - 83 * 60_000;
-  process.stdout.write(`▶ ABC-123 Fix login redirect ${formatElapsed(Date.now() - sampleStart)}`);
+/** Never fails loudly: an error message would end up in every prompt. */
+async function runPrompt() {
+  let segment: string;
+  try {
+    segment = await (await import("./prompt")).promptSegment();
+  } catch {
+    segment = "tt?"; // Something's wrong; `tt status` shows what.
+  }
+  process.stdout.write(segment);
 }
 
 /** Arguments that re-run this same program, compiled or `bun src/index.ts`. */
@@ -84,16 +92,15 @@ function runBench(runs: number) {
   );
 }
 
-function localConfigDir(): string {
-  const home = os.homedir();
-  if (process.platform === "win32") return path.join(process.env.APPDATA ?? path.join(home, "AppData", "Roaming"), "tinytime");
-  if (process.platform === "darwin") return path.join(home, "Library", "Application Support", "tinytime");
-  return path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "tinytime");
-}
-
 async function runDoctor() {
-  const { dataDir, ownFileName } = await import("./store");
+  const { configFile, dataLocation, readConfig } = await import("./config");
   const { formatTime } = await import("./time");
+  const configStatus = safe(() => (readConfig() ? configFile() : `${configFile()} (not set up yet: run "tt setup")`));
+  const dataFile = safe(() => {
+    const location = dataLocation();
+    if (!location) return "not set up yet";
+    return path.join(location.dir, location.file) + (process.env.TT_DATA_DIR ? " (from TT_DATA_DIR)" : "");
+  });
   const now = new Date();
   const utcOffset = now.toTimeString().replace(/^\S+ /, ""); // "GMT-0800 (Pacific Standard Time)"
   const env = process.env;
@@ -121,8 +128,8 @@ async function runDoctor() {
     ["locale", env.LC_ALL || env.LC_CTYPE || env.LANG || Intl.DateTimeFormat().resolvedOptions().locale],
     ["time zone", Intl.DateTimeFormat().resolvedOptions().timeZone],
     ["local time", `${now.toDateString()} ${formatTime(now)} ${utcOffset}`],
-    ["config dir", localConfigDir()],
-    ["data file", path.join(dataDir(), ownFileName())],
+    ["config file", configStatus],
+    ["data file", dataFile],
     ["unicode test", "▶ ✔ ✖ ● ○ │ └ — é ü"],
   ];
   const w = Math.max(...rows.map(([k]) => k.length));
@@ -138,7 +145,7 @@ function parentProcessName(): string | undefined {
 function safe(fn: () => string): string {
   try {
     return fn();
-  } catch {
-    return "n/a";
+  } catch (err) {
+    return err instanceof Error ? `error: ${err.message}` : "n/a";
   }
 }

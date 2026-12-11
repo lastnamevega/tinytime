@@ -11,9 +11,26 @@ export interface ReportOptions {
   combined?: boolean;
 }
 
+/** When the change happened, if not now. As typed; src/commands.ts checks them. */
+export interface TrackOptions {
+  at?: string;
+  ago?: string;
+}
+
+/** Given values are used without asking. */
+export interface SetupOptions {
+  folder?: string;
+  name?: string;
+}
+
+export const SHELLS = ["fish", "bash", "powershell"] as const;
+export type Shell = (typeof SHELLS)[number];
+
 export type Command =
-  | { kind: "track"; command: TrackingCommand }
+  | { kind: "track"; command: TrackingCommand; options: TrackOptions }
   | { kind: "report"; options: ReportOptions }
+  | { kind: "setup"; options: SetupOptions }
+  | { kind: "init"; shell: Shell }
   | { kind: "prompt" }
   | { kind: "doctor" }
   | { kind: "bench"; runs: number }
@@ -32,11 +49,18 @@ export function parseArgs(argv: string[]): Command {
     case "stop":
     case "status":
     case "edit":
-      // Reject rather than ignore: `tt start Some name` would look like it worked.
-      if (rest.length) return { kind: "error", message: `${cmd}: unexpected argument "${rest[0]}"` };
-      return { kind: "track", command: cmd };
+      return parseTrackArgs(cmd, rest);
     case "report":
       return parseReportArgs(rest);
+    case "setup":
+      return parseSetupArgs(rest);
+    case "init": {
+      const shell = rest[0] === "pwsh" ? "powershell" : rest[0];
+      if (rest.length !== 1 || !SHELLS.includes(shell as Shell)) {
+        return { kind: "error", message: `init: name a shell: tt init ${SHELLS.join(", tt init ")}` };
+      }
+      return { kind: "init", shell: shell as Shell };
+    }
     case "prompt":
       return { kind: "prompt" };
     case "doctor":
@@ -61,6 +85,50 @@ export function parseArgs(argv: string[]): Command {
     default:
       return { kind: "error", message: `unknown command "${cmd}". Run "tt --help".` };
   }
+}
+
+/**
+ * start, pause, resume and stop accept "--at TIME" or "--ago DURATION". The
+ * value runs up to the next option, so `--at 9:15 AM` works without quotes.
+ * Anything else is rejected rather than ignored: `tt start Some name` would
+ * look like it worked.
+ */
+function parseTrackArgs(cmd: TrackingCommand, args: string[]): Command {
+  const error = (message: string): Command => ({ kind: "error", message: `${cmd}: ${message}` });
+  const timed = cmd !== "status" && cmd !== "edit";
+  const options: TrackOptions = {};
+  for (let i = 0; i < args.length; i++) {
+    const match = timed ? /^--(at|ago)(?:=(.*))?$/.exec(args[i]!) : null;
+    if (!match) return error(`unexpected argument "${args[i]}"`);
+    const name = match[1] as "at" | "ago";
+    let value = match[2];
+    if (value === undefined) {
+      const parts: string[] = [];
+      while (i + 1 < args.length && !args[i + 1]!.startsWith("--")) parts.push(args[++i]!);
+      value = parts.join(" ");
+    }
+    const example = name === "at" ? "--at 9:15 AM" : "--ago 20m";
+    if (!value.trim()) return error(`--${name} needs a ${name === "at" ? "time" : "duration"}, such as ${example}`);
+    if (options.at !== undefined || options.ago !== undefined) return error("give --at or --ago only once");
+    options[name] = value;
+  }
+  return { kind: "track", command: cmd, options };
+}
+
+/** Accepts "--folder PATH" and "--name NAME", with or without "=". */
+function parseSetupArgs(args: string[]): Command {
+  const error = (message: string): Command => ({ kind: "error", message: `setup: ${message}` });
+  const options: SetupOptions = {};
+  for (let i = 0; i < args.length; i++) {
+    const match = /^--(folder|name)(?:=(.*))?$/.exec(args[i]!);
+    if (!match) return error(`unexpected argument "${args[i]}"`);
+    const name = match[1] as "folder" | "name";
+    const value = match[2] ?? args[++i];
+    if (!value?.trim() || value.startsWith("--")) return error(`--${name} needs a value`);
+    if (options[name] !== undefined) return error(`--${name} was given twice`);
+    options[name] = value;
+  }
+  return { kind: "setup", options };
 }
 
 /** Accepts "--from DATE" and "--from=DATE", the same for --to, and --combined. */
@@ -90,6 +158,9 @@ Usage:
   tt pause                   Stop the clock; the task stays in progress
   tt resume                  Continue a paused task
   tt stop                    Stop the clock and mark the task done
+      --at TIME              Any of these four, as of a time today (9:15 AM, 2pm,
+                             14:30) or on another day ("2026-12-10 9:15 AM")
+      --ago DURATION         Any of these four, as of 20m, 1h, 1h30m or 1:30 ago
   tt status                  Show the current task and its elapsed time
   tt edit                    Fix a task's name, project, status or times, or delete it
   tt report                  Show time per task and project. Asks for the dates, unless given:
@@ -97,14 +168,18 @@ Usage:
       --to YYYY-MM-DD        Last day, included (if left out: today)
       --combined             Add tasks with the same name and project together
 
-  tt prompt                  Print a sample prompt segment (not connected to your tasks yet)
+  tt setup                   Choose the synced data folder and this computer's name
+      --folder PATH          Use this folder without asking
+      --name NAME            Use this name without asking
+  tt prompt                  Print the running task and its time, for a shell prompt
+  tt init SHELL              Print the prompt setup for fish, bash or powershell
   tt doctor                  Print OS, shell, terminal and path diagnostics
   tt bench [runs]            Time "tt prompt" startup over N runs (default ${DEFAULT_BENCH_RUNS})
   tt version, --version, -v  Print the version
   tt help, --help, -h        Print this help
 `;
 
-/** Formats milliseconds as H:MM (the format the real prompt will use). */
+/** Formats milliseconds as H:MM, as `tt prompt` and `tt status` show them. */
 export function formatElapsed(ms: number): string {
   const totalMinutes = Math.max(0, Math.floor(ms / 60_000));
   const h = Math.floor(totalMinutes / 60);

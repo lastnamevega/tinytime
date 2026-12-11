@@ -1,12 +1,40 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_BENCH_RUNS, formatElapsed, HELP, parseArgs, summarize } from "../src/cli";
+import { DEFAULT_BENCH_RUNS, formatElapsed, HELP, parseArgs, SHELLS, summarize, type Command, type TrackingCommand, type TrackOptions } from "../src/cli";
 
 describe("parseArgs", () => {
   test("tracking commands", () => {
-    for (const command of ["start", "pause", "resume", "stop", "status"] as const) {
-      expect(parseArgs([command])).toEqual({ kind: "track", command });
+    for (const command of ["start", "pause", "resume", "stop", "status", "edit"] as const) {
+      expect(parseArgs([command])).toEqual({ kind: "track", command, options: {} });
       expect(parseArgs([command, "Some name"]).kind).toBe("error");
     }
+  });
+
+  test("--at and --ago", () => {
+    const track = (command: TrackingCommand, options: TrackOptions): Command => ({ kind: "track", command, options });
+    expect(parseArgs(["start", "--at", "9:15"])).toEqual(track("start", { at: "9:15" }));
+    expect(parseArgs(["stop", "--ago=20m"])).toEqual(track("stop", { ago: "20m" }));
+    // The value runs up to the next option, so it needs no quotes.
+    expect(parseArgs(["pause", "--at", "9:15", "AM"])).toEqual(track("pause", { at: "9:15 AM" }));
+    expect(parseArgs(["resume", "--at", "2026-12-10", "9:15", "AM"])).toEqual(track("resume", { at: "2026-12-10 9:15 AM" }));
+    expect(parseArgs(["stop", "--ago", "1h", "30m"])).toEqual(track("stop", { ago: "1h 30m" }));
+    for (const bad of [["start", "--at"], ["start", "--at="], ["stop", "--at", "9:15", "--ago", "5m"], ["stop", "--ago", "5m", "--ago", "5m"],
+      ["status", "--at", "9:15"], ["edit", "--ago", "5m"], ["start", "--since", "9:15"]]) {
+      expect(parseArgs(bad)).toMatchObject({ kind: "error", message: expect.stringMatching(new RegExp(`^${bad[0]}: `)) });
+    }
+  });
+
+  test("setup and init", () => {
+    expect(parseArgs(["setup"])).toEqual({ kind: "setup", options: {} });
+    expect(parseArgs(["setup", "--folder", "~/Dropbox/tt", "--name=laptop"])).toEqual({
+      kind: "setup",
+      options: { folder: "~/Dropbox/tt", name: "laptop" },
+    });
+    for (const bad of [["--folder"], ["--name", "--folder", "x"], ["--name", "a", "--name", "b"], ["laptop"]]) {
+      expect(parseArgs(["setup", ...bad])).toMatchObject({ kind: "error", message: expect.stringMatching(/^setup: /) });
+    }
+    for (const shell of SHELLS) expect(parseArgs(["init", shell])).toEqual({ kind: "init", shell });
+    expect(parseArgs(["init", "pwsh"])).toEqual({ kind: "init", shell: "powershell" });
+    for (const bad of [[], ["zsh"], ["fish", "bash"]]) expect(parseArgs(["init", ...bad]).kind).toBe("error");
   });
 
   test("report dates", () => {
@@ -41,7 +69,7 @@ describe("parseArgs", () => {
     const forms = HELP.split("\n")
       .filter((l) => l.startsWith("  tt"))
       .flatMap((l) => l.trim().split(/\s{2,}/)[0]!.split(", "))
-      .map((f) => f.replace(/^tt\b ?/, "").replace(" [runs]", "").split(" ").filter(Boolean));
+      .map((f) => f.replace(/^tt\b ?/, "").replace(" [runs]", "").replace("SHELL", "fish").split(" ").filter(Boolean));
     expect(forms).toContainEqual(["--version"]);
     for (const args of forms) expect(parseArgs(args).kind).not.toBe("error");
   });

@@ -2,7 +2,69 @@
 
 A personal time-tracking CLI. Design and build order: [PLAN.md](PLAN.md).
 
-**Status:** Phases 1 to 5 are built: `tt` tracks time with `start`, `pause`, `resume`, `stop`, and `status`, fixes mistakes with `edit`, and adds up time with `report`. Syncing between computers comes next. CI checks Linux, macOS, and Windows on every push. See [TESTING.md](TESTING.md) for the cross-OS test plan.
+**Status:** The MVP (Phases 1 to 6) is built. `tt` tracks time with `start`, `pause`, `resume`, `stop`, and `status`, fixes mistakes with `edit`, and adds up time with `report`. It shares its data between computers through Dropbox and shows the running task in the shell prompt. `--at` and `--ago` fix forgotten timers. CI checks Linux, macOS, and Windows on every push. See [TESTING.md](TESTING.md) for the cross-OS test plan; section 9 has the hands-on checks for Phase 6.
+
+## Install
+
+Get the executable for each computer from CI, which keeps it for 14 days, or build it yourself (see [Build](#build)):
+
+```sh
+gh run list -R lastnamevega/tinytime --branch main --limit 5
+gh run download <run-id> -R lastnamevega/tinytime -n tt-windows-x64   # or tt-linux-x64, tt-darwin-arm64
+```
+
+Then put it on the PATH as `tt` (or `tt.exe`).
+
+**Linux:**
+
+```sh
+install -m 755 tt-linux-x64 ~/.local/bin/tt
+```
+
+**macOS (Apple Silicon):**
+
+```sh
+mkdir -p ~/.local/bin && install -m 755 tt-darwin-arm64 ~/.local/bin/tt
+xattr -d com.apple.quarantine ~/.local/bin/tt   # only if it came through a browser and macOS blocks it
+```
+
+If `~/.local/bin` isn't on PATH: in fish, run `fish_add_path ~/.local/bin`; in bash, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc`.
+
+**Windows (PowerShell):**
+
+```powershell
+$dir = "$env:LOCALAPPDATA\Programs\tt"
+New-Item -ItemType Directory -Force $dir | Out-Null
+Copy-Item .\tt-windows-x64.exe "$dir\tt.exe"
+Unblock-File "$dir\tt.exe"
+# Once: add the folder to your user PATH, then open a new terminal.
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$dir", "User")
+```
+
+To update `tt` later, copy the new executable over the old one. The settings and data stay where they are.
+
+## Set up
+
+The first command that needs your data asks two questions. To change the answers later, run `tt setup`.
+
+1. **The synced folder**, which every computer must share, such as `~/Dropbox/tinytime`. If Dropbox is installed, its folder is suggested. `~` works, and so do paths pasted with quotes. The folder is created if needed, but its parent must already exist, so a typo doesn't create a new folder tree.
+2. **A name for this computer**, different on each one, such as `laptop`. This computer writes only to `<name>.jsonl` in the synced folder. Setup lists the names other computers already use. Choosing one of them asks for confirmation: say Yes only if it's this computer, for example after a reinstall.
+
+If you tracked time before setup existed, setup offers to copy those tasks into the synced folder. It offers only while this computer has no file there yet. The old folder isn't changed: `%LOCALAPPDATA%\tinytime\data`, `~/.local/share/tinytime`, or `~/Library/Application Support/tinytime/data`. Once `tt report` shows the copied tasks, you can delete it.
+
+`tt setup --folder PATH --name NAME` does the same without asking, for scripts. It doesn't copy old tasks; it only says if there are any.
+
+The settings are kept on each computer, outside the synced folder. `tt doctor` shows the `config file` and `data file`.
+
+| OS | Settings file |
+|---|---|
+| Linux | `~/.config/tinytime/config.json` (or under `$XDG_CONFIG_HOME`) |
+| macOS | `~/Library/Application Support/tinytime/config.json` |
+| Windows | `%LOCALAPPDATA%\tinytime\config.json` |
+
+**Dropbox:** make the folder available offline on every computer, and check that your Dropbox plan's device limit covers them all. A change reaches the other computers once Dropbox has synced it, usually within seconds.
+
+To try things out without touching your real data, set `TT_DATA_DIR` to another folder in one terminal (see [TESTING.md](TESTING.md#use-a-scratch-data-folder)). `TT_CONFIG_DIR` does the same for the settings folder.
 
 ## Use
 
@@ -12,25 +74,64 @@ A personal time-tracking CLI. Design and build order: [PLAN.md](PLAN.md).
 | `tt pause` | Stop the clock; the task stays in progress |
 | `tt resume` | Continue a paused task. Shows a list if there are several. |
 | `tt stop` | Stop the clock and mark the task done. With no timer running, choose a paused task to mark done. |
+| `tt start --at 9:15`, `tt stop --ago 20m` | For forgotten timers: `start`, `pause`, `resume`, and `stop` can take effect at an earlier time. See below. |
 | `tt status` | Show the current task and its total time |
 | `tt edit` | Choose a task, then rename it, change its project or status, change, add, or delete its sessions, or delete it. Times are typed in local time, with or without a date: `2:30 PM`, `2pm`, or `2026-12-10 2:30 PM`. Without AM or PM, a time is read as 24-hour (`14:30`). Nothing is saved until "Save changes". |
 | `tt report` | Show time per task and per project. Asks for the first and last day, both prefilled with today. Clear the first to start from the first entry. |
 | `tt report --from 2026-10-01 --to 2026-12-31` | The same without asking. Both days are included. Without `--to` it ends today; without `--from` it starts at the first entry. |
 | `tt report --combined` | Add tasks with the same name and project together. Works with or without dates. Otherwise each task has its own line. |
+| `tt setup` | Change the synced folder or this computer's name (see [Set up](#set-up)) |
+| `tt prompt`, `tt init SHELL` | Show the running task in the shell prompt (see [Prompt](#prompt)) |
 
 Times of day are always shown with AM or PM. Durations are shown as hours and minutes, so `1:30` is an hour and a half.
 
 `tt help` (or `--help`, `-h`, or just `tt`) lists every command. `tt version` (or `--version`, `-v`) prints the version.
 
-Until Phase 6 adds setup, data is stored in a local folder, in a file named after the computer. `tt doctor` prints its location:
+### Forgotten timers: `--at` and `--ago`
 
-| OS | Folder |
-|---|---|
-| Linux | `~/.local/share/tinytime` (or `$XDG_DATA_HOME/tinytime`) |
-| macOS | `~/Library/Application Support/tinytime/data` |
-| Windows | `%LOCALAPPDATA%\tinytime\data` |
+Without these options, `start`, `pause`, `resume`, and `stop` take effect now.
 
-Set `TT_DATA_DIR` to use another folder, for example to try things out without touching your real data.
+| Option | Meaning | Examples |
+|---|---|---|
+| `--at TIME` | At that time today, or on the given day. Same formats as `tt edit`: without AM or PM, a time is 24-hour, so `--at 2:30` means 2:30 AM. | `--at 9:15`, `--at 9:15 AM`, `--at 2pm`, `--at 14:30`, `--at 2026-12-10 4:45 PM` |
+| `--ago DURATION` | That long before now | `--ago 20m`, `--ago 1h`, `--ago 1h30m`, `--ago 1:30` |
+
+No quotes are needed: everything after `--at` up to the next option is the time. The output ends with `as of <time>`, so you can check that it was read as you meant.
+
+- `tt start --at 9:15` starts the new task at 9:15. If another task was running, it's paused at 9:15.
+- `tt pause --ago 20m` and `tt stop --ago 20m` end the running session 20 minutes ago.
+- `tt resume --at 1pm` adds a session from 1 PM and pauses the running task at 1 PM.
+
+`tt` refuses these times, and changes nothing:
+
+- a time in the future
+- a time before the running session started
+- for `resume`, a time before the task was last paused
+
+`tt stop --at` with no timer running is refused too. To mark a paused task done, use `tt stop` on its own. For anything else, such as moving the start of a session that's already running, use `tt edit`.
+
+### Prompt
+
+`tt prompt` prints the running task and its total time, such as `▶ ABC-123 Fix login redirect 1:23`, without a newline.
+
+- It prints nothing if no timer is running or tt isn't set up.
+- It prints `tt?` if something is wrong; `tt status` shows what.
+- Names longer than 40 characters are cut.
+- If two computers each left a timer running, it shows the newest one and `+1`.
+
+The time updates whenever the prompt is drawn, for example after pressing Enter, not every second.
+
+`tt init SHELL` prints the code that adds `tt prompt` to a shell's prompt. Add one line to the end of the shell's startup file, so it wraps the final prompt. Your existing prompt stays as it is, and adding the line twice does no harm.
+
+| Shell | Startup file | Line to add | Where the task appears |
+|---|---|---|---|
+| fish | `~/.config/fish/config.fish` | `tt init fish \| source` | Right prompt, before anything already there |
+| bash | `~/.bashrc` | `eval "$(tt init bash)"` | Start of the prompt |
+| PowerShell 7 and 5.1 | `$PROFILE` (`notepad $PROFILE`; create the file if it doesn't exist) | ``Invoke-Expression ((& tt init powershell) -join "`n")`` | Start of the prompt |
+
+Open a new terminal to see it. To remove it, delete the line. If ▶ shows as `â–¶` in Windows PowerShell 5.1, add `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)` above that line. It wasn't needed on the Windows 11 test machine.
+
+With a prompt tool such as Starship or Oh My Posh, call `tt prompt` from one of its custom segments instead.
 
 ## Develop
 
@@ -57,18 +158,22 @@ TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
 | Path | Contents |
 |---|---|
 | `src/index.ts` | Entry point, `prompt`, `doctor`, and `bench` |
-| `src/commands.ts` | The tracking commands and their menus |
+| `src/commands.ts` | The tracking commands and their menus, `--at` and `--ago`, and first-run setup |
+| `src/setup.ts` | `tt setup`: the synced folder, the computer name, and copying old data |
+| `src/config.ts` | The local settings file, and where the data is |
+| `src/prompt.ts` | `tt prompt` |
+| `src/shells.ts` | `tt init`: the prompt setup for fish, bash, and PowerShell |
 | `src/edit.ts` | `tt edit` and its menus |
 | `src/report.ts` | `tt report`: its form, date ranges, totals, and output |
 | `src/ui.ts` | Shared menu wrapper, output, and saving |
-| `src/time.ts` | Showing and parsing local times and dates |
+| `src/time.ts` | Showing and parsing local times, dates, and durations |
 | `src/tasks.ts` | Task model: merging, time calculations, and timer rules (pure functions) |
 | `src/store.ts` | Reading and appending the JSONL files |
 | `src/cli.ts` | Argument parsing and small pure helpers (no heavy imports) |
 | `scripts/build.ts` | `bun build --compile` wrapper for all targets |
 | `test/` | Unit tests and end-to-end tests (PTY-driven menu tests on Linux/macOS) |
 | `.github/workflows/compat.yml` | CI on Linux, macOS and Windows (see PLAN.md, Phase 2) |
-| `scripts/ci/` | Checks used by CI: smoke tests, `tt prompt` per shell, macOS signing. They also run locally. |
+| `scripts/ci/` | Checks used by CI: smoke tests, `tt prompt` and `tt init` per shell, macOS signing, and test data for them. They also run locally and never touch your real data or settings. |
 
 ## CI
 
@@ -78,4 +183,4 @@ Every push and pull request runs `compat`. It has three stages:
 - **native:** tests and a native build on each OS.
 - **shipped:** tests of the executable built on Linux, on each OS, as it would ship.
 
-The job summaries show the macOS signing result, the shell glyph checks and `tt bench 50` timings.
+The job summaries show the macOS signing result, the shell checks for `tt prompt` and `tt init`, and `tt bench 50` timings with a few years' worth of data.

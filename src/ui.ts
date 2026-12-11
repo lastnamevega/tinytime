@@ -1,7 +1,8 @@
 // Shared pieces of the interactive commands: menus, output, and saving changes.
 
 import { formatElapsed } from "./cli";
-import { appendTasks, dataDir, loadTasks } from "./store";
+import { dataLocation } from "./config";
+import { appendTasks, loadTasks } from "./store";
 import { elapsedMs, isRunning, type Task } from "./tasks";
 
 /** Ends a command early with a message and exit code. */
@@ -16,11 +17,12 @@ export class Exit extends Error {
  * It reloads first, because the data may have changed while a menu was open.
  */
 export async function save(change: (tasks: Task[], now: Date) => Task[]): Promise<{ changed: Task[]; now: Date }> {
-  const dir = dataDir();
-  const { tasks } = await loadTasks(dir);
+  const location = dataLocation();
+  if (!location) throw new Exit('tt isn\'t set up yet. Run "tt setup".', 2);
+  const { tasks } = await loadTasks(location.dir);
   const now = new Date();
   const changed = change(tasks, now);
-  appendTasks(dir, changed);
+  appendTasks(location.dir, changed, location.file);
   return { changed, now };
 }
 
@@ -82,8 +84,11 @@ export async function openMenu(command: string, alternative?: string) {
     async input(message: string, check: (value: string) => string | undefined, opts: { initialValue?: string; placeholder?: string } = {}) {
       return orCancel(await p.text({ message, ...opts, validate: (v) => check(v ?? "") })).trim();
     },
-    async confirm(message: string) {
-      return orCancel(await p.confirm({ message, initialValue: false }));
+    async confirm(message: string, initialValue = false) {
+      return orCancel(await p.confirm({ message, initialValue }));
+    },
+    info(message: string) {
+      p.log.info(message);
     },
     warn(message: string) {
       p.log.warn(message);

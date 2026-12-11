@@ -17,13 +17,49 @@ const TT: string[] = process.env.TT_BIN
   ? [path.resolve(process.env.TT_BIN)]
   : [process.execPath, path.join(ROOT, "src/index.ts")];
 
-// Every test gets its own data folder, so the real one is never touched.
+// Every test gets its own data and config folders, so the real ones are never
+// touched.
+let tmp: string;
 let dataDir: string;
-beforeEach(() => void (dataDir = mkdtempSync(path.join(os.tmpdir(), "tt-exe-"))));
-afterEach(() => rmSync(dataDir, { recursive: true, force: true }));
+let configDir: string;
+beforeEach(() => {
+  tmp = mkdtempSync(path.join(os.tmpdir(), "tt-exe-"));
+  dataDir = path.join(tmp, "data");
+  configDir = path.join(tmp, "config");
+});
+afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+type Env = Record<string, string | undefined>;
 // bun test runs in UTC without setting TZ, so pass its zone on, or tt would
 // use the system's and times typed in the tests would be read differently.
-const env = () => ({ ...process.env, TT_DATA_DIR: dataDir, TZ: Intl.DateTimeFormat().resolvedOptions().timeZone });
+const env = (): Env => ({
+  ...process.env,
+  TT_DATA_DIR: dataDir,
+  TT_CONFIG_DIR: configDir,
+  TZ: Intl.DateTimeFormat().resolvedOptions().timeZone,
+});
+/**
+ * For setup: no TT_DATA_DIR, and a fake home, so the folder used before
+ * Phase 6 (which setup offers to copy) is a temporary one too.
+ */
+const home = () => path.join(tmp, "home");
+const setupEnv = (config = configDir): Env => ({
+  ...env(),
+  TT_DATA_DIR: undefined,
+  TT_CONFIG_DIR: config,
+  HOME: home(),
+  USERPROFILE: home(),
+  LOCALAPPDATA: path.join(home(), "AppData", "Local"),
+  APPDATA: path.join(home(), "AppData", "Roaming"),
+  XDG_DATA_HOME: path.join(home(), ".local", "share"),
+  XDG_CONFIG_HOME: path.join(home(), ".config"),
+});
+/** Where tt kept its data before Phase 6, under the fake home. */
+const legacyDir = () =>
+  process.platform === "win32"
+    ? path.join(home(), "AppData", "Local", "tinytime", "data")
+    : process.platform === "darwin"
+      ? path.join(home(), "Library", "Application Support", "tinytime", "data")
+      : path.join(home(), ".local", "share", "tinytime");
 
 /** A task last worked on `hoursAgo` hours ago, for one hour per session. */
 function seedTask(name: string, project: string, hoursAgo: number, extra: Partial<Task> = {}): Task {
@@ -44,8 +80,8 @@ const seed = (...tasks: Task[]) =>
   Bun.write(path.join(dataDir, "other-computer.jsonl"), tasks.map((t) => JSON.stringify(t) + "\n").join(""));
 const saved = async () => (await loadTasks(dataDir)).tasks;
 
-function run(args: string[]) {
-  const r = Bun.spawnSync([...TT, ...args], { env: env(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+function run(args: string[], runEnv: Env = env()) {
+  const r = Bun.spawnSync([...TT, ...args], { env: runEnv, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
 }
 
@@ -56,12 +92,36 @@ describe("non-interactive commands", () => {
     expect(r.out).toMatch(/^tt \d+\.\d+\.\d+ \(bun /);
   });
 
-  test("prompt prints one line without a trailing newline", () => {
-    const r = run(["prompt"]);
-    expect(r.code).toBe(0);
-    expect(r.out).toBe("▶ ABC-123 Fix login redirect 1:23");
-    expect(r.err).toBe("");
-  });
+  test("prompt prints the running task without a trailing newline, or nothing", async () => {
+    expect(run(["prompt"])).toEqual({ code: 0, out: "", err: "" });
+    // 30 minutes earlier, and 53 minutes so far now.
+    const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    await seed(
+      seedTask("ABC-123 Fix login redirect", "Website", 0, {
+        sessions: [{ start: iso(200), end: iso(170) }, { start: iso(53), end: null }],
+      }),
+    );
+    expect(run(["prompt"])).toEqual({ code: 0, out: "▶ ABC-123 Fix login redirect 1:23", err: "" });
+    // Before setup there's nothing to show, and nothing to complain about.
+    expect(run(["prompt"], setupEnv())).toEqual({ code: 0, out: "", err: "" });
+  }, 30_000);
+
+  test("prompt shows a problem briefly instead of an error in every prompt", async () => {
+    await Bun.write(path.join(configDir, "config.json"), "{damaged");
+    expect(run(["prompt"])).toEqual({ code: 0, out: "tt?", err: "" });
+    expect(run(["status"])).toMatchObject({ code: 1, err: expect.stringContaining("are damaged") });
+  }, 30_000);
+
+  test("init prints each shell's prompt setup", () => {
+    for (const [shell, marker] of [["fish", "fish_right_prompt"], ["bash", "PS1="], ["powershell", "function global:prompt"]]) {
+      const r = run(["init", shell!]);
+      expect(r.code).toBe(0);
+      expect(r.out).toContain(marker!);
+      expect(r.out).toContain("tt prompt");
+      expect(r.out).toMatch(/^[\x00-\x7f]*$/); // ASCII only, for Windows PowerShell 5.1
+    }
+    expect(run(["init", "zsh"]).code).toBe(2);
+  }, 30_000);
 
   test("unknown command exits 2 with a message on stderr", () => {
     const r = run(["frobnicate"]);
@@ -79,7 +139,7 @@ describe("non-interactive commands", () => {
   test("doctor prints diagnostics", () => {
     const r = run(["doctor"]);
     expect(r.code).toBe(0);
-    for (const k of ["bun", "os", "shell", "config dir", "time zone"]) expect(r.out).toContain(k);
+    for (const k of ["bun", "os", "shell", "config file", "data file", "time zone"]) expect(r.out).toContain(k);
     expect(r.out).toMatch(/local time +\w+ \w+ \d+ \d{4} \d{1,2}:\d\d [AP]M GMT/);
   });
 
@@ -156,6 +216,101 @@ describe("tracking without menus", () => {
     expect(r.err).toContain("broken.jsonl:1");
     expect(r.out).toContain("1 paused task");
   });
+
+  test("--ago and --at: resume, pause and stop at earlier times", async () => {
+    const t = seedTask("Café review", "Website", 3); // 4 to 3 hours ago
+    await seed(t);
+    const r = run(["resume", "--ago", "2h"]);
+    expect(r).toMatchObject({ code: 0, out: expect.stringMatching(/^▶ Café review · Website · 3:00\n  as of \d{1,2}:\d\d [AP]M\n$/) });
+    // A time before the session started is refused, and nothing changes.
+    // (--ago, not a typed time: compiled executables ignore TZ on Windows.)
+    expect(run(["pause", "--ago", "3h"])).toMatchObject({ code: 1, err: expect.stringContaining("has been running since") });
+    expect(run(["stop", "--ago", "1h30m"]).out).toMatch(/^✔ Done: Café review · Website · 1:30\n  as of /);
+    const [done] = await saved();
+    expect(done!.status).toBe("done");
+    // Each run has its own "now", a moment apart.
+    expect(Date.parse(done!.sessions[1]!.end!) - Date.parse(done!.sessions[1]!.start)).toBeWithin(30 * 60_000, 30 * 60_000 + 10_000);
+  }, 30_000);
+
+  test("--at and --ago errors", async () => {
+    await seed(seedTask("A", "Admin", 1));
+    expect(run(["resume", "--ago", "20"])).toMatchObject({ code: 2, err: expect.stringContaining("needs a unit") });
+    expect(run(["resume", "--at", "lunch"])).toMatchObject({ code: 2, err: expect.stringContaining("--at: Use H:MM") });
+    expect(run(["resume", "--at", "2999-01-01 9:00 AM"])).toMatchObject({ code: 1, err: expect.stringContaining("in the future") });
+    expect(run(["resume", "--ago", "10m", "--at", "9:00"])).toMatchObject({ code: 2, err: expect.stringContaining("only once") });
+    expect(run(["status", "--ago", "10m"]).code).toBe(2);
+    // A paused task can be marked done, but not "then".
+    expect(run(["stop", "--ago", "10m"])).toMatchObject({ code: 1, err: expect.stringContaining('run "tt stop" alone') });
+    // A paused task can't be resumed before it was paused.
+    expect(run(["resume", "--ago", "2h"])).toMatchObject({ code: 1, err: expect.stringContaining("was last paused at") });
+    expect((await saved())[0]!.sessions).toHaveLength(1);
+  }, 30_000);
+});
+
+describe("setup and sharing a folder", () => {
+  test("before setup, commands say how to set up instead of hanging", () => {
+    for (const command of ["status", "start", "report"]) {
+      expect(run([command], setupEnv())).toMatchObject({ code: 2, out: "", err: expect.stringContaining('Run "tt setup"') });
+    }
+    expect(run(["setup"], setupEnv())).toMatchObject({ code: 2, err: expect.stringContaining("--folder PATH --name NAME") });
+    expect(run(["doctor"], setupEnv()).out).toMatch(/config file +.*\(not set up yet/);
+  }, 30_000);
+
+  test("setup with --folder and --name", async () => {
+    const folder = path.join(tmp, "Dropbox", "tinytime");
+    // Only the last folder is created, so a typo doesn't make a new tree.
+    expect(run(["setup", "--folder", folder, "--name", "laptop"], setupEnv())).toMatchObject({
+      code: 2,
+      err: expect.stringContaining("doesn't exist"),
+    });
+    await Bun.write(path.join(tmp, "Dropbox", "other.txt"), "");
+    expect(run(["setup", "--folder", folder, "--name", "Laptop 1"], setupEnv())).toMatchObject({
+      code: 2,
+      err: expect.stringContaining("lowercase"),
+    });
+    const r = run(["setup", "--folder", folder, "--name", "laptop"], setupEnv());
+    expect(r).toMatchObject({ code: 0, err: "" });
+    expect(r.out).toContain(path.join(folder, "laptop.jsonl"));
+    expect(await Bun.file(path.join(configDir, "config.json")).json()).toEqual({ dataDir: folder, computer: "laptop" });
+    expect(run(["status"], setupEnv()).out).toBe("No timer is running.\n");
+    expect(run(["doctor"], setupEnv()).out).toContain(path.join(folder, "laptop.jsonl"));
+  }, 30_000);
+
+  test("old data is pointed out, not copied, without a terminal", async () => {
+    await Bun.write(path.join(legacyDir(), "old-pc.jsonl"), JSON.stringify(seedTask("Old", "Admin", 5)) + "\n");
+    const folder = path.join(tmp, "synced");
+    const r = run(["setup", "--folder", folder, "--name", "laptop"], setupEnv());
+    expect(r.out).toContain(`1 task from before setup is in ${legacyDir()}`);
+    expect(run(["status"], setupEnv()).out).toBe("No timer is running.\n");
+  }, 30_000);
+
+  test("two computers: a task started on one is seen, stopped and reported on the other", async () => {
+    const folder = path.join(tmp, "Dropbox");
+    const laptop = setupEnv(path.join(tmp, "laptop-config"));
+    const desktop = setupEnv(path.join(tmp, "desktop-config"));
+    expect(run(["setup", "--folder", folder, "--name", "laptop"], laptop).code).toBe(0);
+    // The laptop tracked a task earlier.
+    await Bun.write(path.join(folder, "laptop.jsonl"), JSON.stringify(seedTask("Café review", "Website", 3)) + "\n");
+    // The same name can't be used by a second computer.
+    expect(run(["setup", "--folder", folder, "--name", "laptop"], desktop)).toMatchObject({
+      code: 2,
+      err: expect.stringContaining("already used"),
+    });
+    const r = run(["setup", "--folder", folder, "--name", "desktop"], desktop);
+    expect(r.out).toContain("Also reading: laptop");
+
+    expect(run(["resume", "--ago", "1h"], desktop).code).toBe(0);
+    expect(run(["prompt"], laptop).out).toBe("▶ Café review 2:00");
+    expect(run(["stop"], laptop).out).toBe("✔ Done: Café review · Website · 2:00\n");
+    expect(run(["status"], desktop).out).toBe("No timer is running.\n");
+    const today = formatDateTime(new Date()).slice(0, 10);
+    const yesterday = formatDateTime(new Date(Date.now() - 86_400_000)).slice(0, 10);
+    expect(run(["report", "--from", yesterday, "--to", today], desktop).out).toContain("2:00  Total");
+    // Each computer wrote only to its own file.
+    const lines = async (name: string) => (await Bun.file(path.join(folder, `${name}.jsonl`)).text()).trim().split("\n");
+    expect(await lines("laptop")).toHaveLength(2);
+    expect(await lines("desktop")).toHaveLength(1);
+  }, 30_000);
 });
 
 const KEY = { down: "\x1b[B", up: "\x1b[A", enter: "\r", ctrlC: "\x03", left: "\x1b[D", esc: "\x1b" };
@@ -167,11 +322,16 @@ const strip = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
  * Drives the menu in a pseudo-terminal. Before each step's keys are sent, its
  * text must appear in the output that followed the previous step's keys.
  */
-async function drive(steps: { waitFor: string; send: string }[], args: string[], afterFirstStep?: () => Promise<void>) {
+async function drive(
+  steps: { waitFor: string; send: string }[],
+  args: string[],
+  afterFirstStep?: () => Promise<void>,
+  runEnv: Env = env(),
+) {
   let screen = "";
   const decoder = new TextDecoder();
   const proc = Bun.spawn([...TT, ...args], {
-    env: env(),
+    env: runEnv,
     terminal: { cols: 100, rows: 30, data: (_t, d) => void (screen += decoder.decode(d, { stream: true })) },
   });
   let cursor = 0;
@@ -436,4 +596,60 @@ describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
       expect(r.code).toBe(130);
     }, 20_000);
   });
+
+  test("start --ago: pauses the running task and starts the new one at that time", async () => {
+    const start = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    await seed(seedTask("Running", "Admin", 0, { sessions: [{ start, end: null }] }), seedTask("Clone me", "Website", 3, { status: "done" }));
+    const r = await drive([{ waitFor: "Start which task?", send: KEY.enter }], ["start", "--ago", "30m"]);
+    expect(r.code).toBe(0);
+    expect(r.after).toContain("Paused: Running · Admin · 1:30");
+    expect(r.after).toContain("▶ Clone me · Website · 0:30");
+    expect(r.after).toMatch(/as of \d{1,2}:\d\d [AP]M/);
+  }, 20_000);
+
+  test("first run: setup asks for the folder and name, copies old data, then runs the command", async () => {
+    await Bun.write(path.join(legacyDir(), "old-pc.jsonl"), JSON.stringify(seedTask("Old", "Admin", 5)) + "\n");
+    const r = await drive(
+      [
+        { waitFor: "Synced folder", send: "~/synced" },
+        { waitFor: "~/synced", send: KEY.enter },
+        { waitFor: "A name for this computer", send: "\x7f".repeat(60) + "Laptop" },
+        { waitFor: "Laptop", send: KEY.enter },
+        { waitFor: "lowercase", send: "\x7f".repeat(6) + "laptop" },
+        { waitFor: "laptop", send: KEY.enter },
+        { waitFor: "Copy the 1 task", send: KEY.enter }, // Yes is preselected
+      ],
+      ["status"],
+      undefined,
+      setupEnv(),
+    );
+    expect(r.code).toBe(0);
+    const file = path.join(home(), "synced", "laptop.jsonl");
+    expect(r.after).toContain("Copied 1 task");
+    expect(r.after).toContain('1 paused task: continue with "tt resume"');
+    expect(await Bun.file(path.join(configDir, "config.json")).json()).toEqual({ dataDir: path.dirname(file), computer: "laptop" });
+    expect((await loadTasks(path.dirname(file))).tasks.map((t) => t.name)).toEqual(["Old"]);
+  }, 30_000);
+
+  test("setup again: a name another computer uses needs confirming", async () => {
+    const folder = path.join(tmp, "synced");
+    await Bun.write(path.join(folder, "desktop.jsonl"), "");
+    const r = await drive(
+      [
+        { waitFor: "Synced folder", send: folder },
+        { waitFor: path.basename(folder), send: KEY.enter },
+        { waitFor: "already using this folder: desktop", send: "\x7f".repeat(60) + "desktop" },
+        { waitFor: "desktop", send: KEY.enter },
+        { waitFor: "already used in this folder", send: KEY.enter }, // No is preselected
+        { waitFor: "A name for this computer", send: "\x7f".repeat(60) + "laptop" },
+        { waitFor: "laptop", send: KEY.enter },
+      ],
+      ["setup"],
+      undefined,
+      setupEnv(),
+    );
+    expect(r.code).toBe(0);
+    expect(r.after).toContain("Also reading: desktop");
+    expect(await Bun.file(path.join(configDir, "config.json")).json()).toEqual({ dataDir: folder, computer: "laptop" });
+  }, 30_000);
 });

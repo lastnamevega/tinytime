@@ -46,9 +46,11 @@ These commands are used in the tests:
 | Command | Purpose |
 |---|---|
 | `tt start` | Choose a recent task to clone or "New task…". A new task asks for a name, then a project (the most recent is preselected). **It saves data**, so set `TT_DATA_DIR` to a scratch folder for these tests. |
-| `tt prompt` | Prints `▶ ABC-123 Fix login redirect 1:23` with no trailing newline. Used for the startup and encoding tests. |
+| `tt prompt` | Prints the running task and its time, such as `▶ ABC-123 Fix login redirect 1:23`, with no trailing newline. Prints nothing if no timer is running, so start one before the encoding and feel tests. Used for the startup and encoding tests. |
+| `tt init fish\|bash\|powershell` | Prints the prompt setup for a shell. Used in section 9. |
+| `tt setup` | Asks for the synced folder and this computer's name. Also runs the first time a command needs data. Used in section 9. |
 | `tt bench [N]` | Runs `tt prompt` N times and prints min, median, p95, and max. |
-| `tt doctor` | Shows the OS, shell, terminal, TTY, locale, time zone, config folder, and a Unicode test line. |
+| `tt doctor` | Shows the OS, shell, terminal, TTY, locale, time zone, settings file, data file, and a Unicode test line. |
 | `tt edit` | Fixes a task's name, project, status, or times, or deletes it. Used in section 7. **It saves data** too. |
 | `tt report` | Shows time per task and per project for a date range. Used in section 8. |
 | `tt version`, `--version`, `-v` | Prints the version |
@@ -69,6 +71,8 @@ Exit codes: `0` success, `1` nothing to do (such as `tt pause` with no timer) or
 | PowerShell | `$env:TT_DATA_DIR = "$env:TEMP\tt-test-$(Get-Random)"` | `Remove-Item Env:TT_DATA_DIR` |
 
 Opening a new terminal also goes back to your real data. To check which folder is in use, look at the `data file` row in `tt doctor`.
+
+With `TT_DATA_DIR` set, commands work even before setup. To also try `tt setup` without changing your real settings, set `TT_CONFIG_DIR` to another new folder the same way (for example `export TT_CONFIG_DIR=$(mktemp -d)`). Unset it afterwards like `TT_DATA_DIR`.
 
 ---
 
@@ -227,6 +231,8 @@ The per-run number should be close to the `tt bench` median. PowerShell adds som
 
 ### 4c. Feel test: put it in the prompt
 
+> **Since Phase 6**, use `tt init` instead of the functions below (section 9, P1). `tt prompt` shows nothing unless a timer is running, so start one first.
+
 Add `tt prompt` to the prompt **for this session only**. Then hold Enter for a few seconds, and run `cd` a few times.
 
 ```fish
@@ -330,6 +336,76 @@ The calculations are covered by unit tests. This checks the form, which has no a
 | R5 | `tt report --from` with the first day of the day trial | The totals per task and per project match Toggl |
 | R6 | `tt report --to` with today's date, piped to a file | The file has the same report, with accented names intact |
 | R7 | With two tasks of the same name and project today: `tt report`, then again with "Yes" for combining | First they have a line each, with the time they started. Then they share one line that says `(2 tasks)`. The totals are the same. |
+
+## 9. Phase 6: multiple computers, the prompt, and forgotten timers
+
+These are the Phase 6 "Done when" items: **a task logged on one computer appears in reports on the others, and the prompt works in fish, bash, and PowerShell.** Install `tt` on each computer first (README, "Install").
+
+### What's automated, and what's left for you
+
+| Area | Automated (locally and in CI) | Only by hand |
+|---|---|---|
+| Setup | `tt setup --folder --name` and its errors on every OS. On Linux and macOS, PTY tests of the setup questions on first run, copying old tasks, and confirming a name that's already used. | The setup questions on Windows (PTY tests can't run there). The suggested Dropbox folder on a real Dropbox install. |
+| Sync | Two settings folders sharing one data folder, on every OS: start on one, see it in the prompt, stop it, and report on the other. Each writes only its own file. | Real Dropbox between real computers: sync delay, offline use, and no conflicted copies. |
+| Prompt | `tt prompt` output and glyph from bash (and bash 3.2 on macOS), fish, PowerShell 7, and PowerShell 5.1. Each `tt init` snippet: it adds the task, keeps the old prompt and the last exit status, and doesn't double up when loaded twice. `tt bench 50` with 5,000 tasks. | How it looks and feels in a real terminal: cursor position, editing long lines, history, redraws, and speed with your real data. |
+| `--at`, `--ago` | Parsing, every rule, and `resume`, `pause`, and `stop` end to end. `start --ago` with its menu (PTY, Linux and macOS). | `start --at` with its menu on Windows. Checking that the times read the way you expect in your time zone. |
+
+### Setup (each computer)
+
+Use your real settings for these, unless you'd rather try them in scratch folders first (see [Use a scratch data folder](#use-a-scratch-data-folder)).
+
+| # | Steps | Expected |
+|---|---|---|
+| U1 | On the first computer, `tt status` | It asks for the synced folder. If Dropbox is installed, `<Dropbox>\tinytime` is suggested. |
+| U2 | Enter the folder, such as `~/Dropbox/tinytime`. Then try a name with a space or a capital letter, then a valid one, such as `laptop`. | A message about allowed characters, and the box stays open. The hostname is prefilled. |
+| U3 | On a computer that tracked time before Phase 6 (the Windows PC has 2 tasks): answer the copy question with Enter | "Yes" is preselected. It says "Copied 2 tasks", then shows `tt status`. `tt report --from 2026-12-01` shows those tasks. The old folder is still there. |
+| U4 | `tt doctor` | `config file` and `data file` point to the settings file and to `<synced folder>/<name>.jsonl` |
+| U5 | On the second computer: `tt setup`, the same folder, then type the first computer's name | It lists the first computer's name. Choosing it asks "Is it this computer…?" with No preselected. No asks for the name again. |
+| U6 | `tt setup` again, then Ctrl+C at the name | "Cancelled. Nothing was changed." The settings are as before (check `tt doctor`). |
+| U7 | `tt setup` again, Enter, Enter | Both answers are prefilled with the current ones. Nothing changes. |
+
+### Sync between computers (the "Done when" check)
+
+Run these with two computers next to each other, both set up with the same synced folder.
+
+| # | Steps | Expected |
+|---|---|---|
+| Y1 | On A, `tt start` a new task. Within a minute, run `tt status` on B. | B shows the task running, with the same time |
+| Y2 | On B, `tt stop`. Then `tt status` on A. | A shows no timer running |
+| Y3 | `tt report` with today's dates on both | Identical reports, including the task from Y1 |
+| Y4 | Disconnect B from the network. Track a short task on B, then reconnect. | After Dropbox syncs, A's report includes it |
+| Y5 | With B still offline, start a timer on both. Reconnect B, and once Dropbox has synced, run `tt status` on A. | Both tasks are listed as running. The prompt shows the newer one and `+1`. `tt stop` marks the newer one done and pauses the other. |
+| Y6 | Look in the synced folder in Dropbox | Only `<name>.jsonl` files, one per computer. No "conflicted copy" files. |
+| Y7 | On the third computer (Mac, when available), repeat Y1–Y3 | Same results |
+
+### Prompt (each shell)
+
+Required: fish and bash on Linux, PowerShell 7 and Windows PowerShell 5.1 on Windows. fish and bash on macOS when a Mac is available.
+
+| # | Steps | Expected |
+|---|---|---|
+| P1 | Add the line for the shell from README, "Prompt", at the end of its startup file. Open a new terminal. | The prompt looks the same as before when no timer is running |
+| P2 | `tt start`, then press Enter on an empty line | The prompt starts with (fish: the right prompt shows) `▶ <name> 0:00`. The glyph is correct. |
+| P3 | Wait a minute or more, then press Enter | The time has gone up. It doesn't change while you're just sitting there. |
+| P4 | bash/fish: `false`, then Enter. PowerShell: `cmd /c exit 3`, then `$LASTEXITCODE` | Prompts that show the last status still show the failure. PowerShell prints `3`. |
+| P5 | bash and fish: type a long command that wraps, then use ←, Home, End, and Ctrl+R history search | The cursor stays where the text is. No characters are drawn in the wrong place. |
+| P6 | Load the startup file again (`source ~/.bashrc`, `source ~/.config/fish/config.fish`, or `. $PROFILE`) | The task isn't shown twice |
+| P7 | `tt stop`, then Enter | The task disappears from the prompt |
+| P8 | Hold Enter for a few seconds with a timer running, after setup with your real data | No visible stutter, as in section 4c |
+| P9 | `tt bench 50` with your real data | Median ≤ 50 ms. Measured on the Windows 11 PC with 5,000 tasks: about 25 ms. |
+
+### Forgotten timers (`--at`, `--ago`)
+
+Use a [scratch data folder](#use-a-scratch-data-folder) first, then try it on a real forgotten timer.
+
+| # | Steps | Expected |
+|---|---|---|
+| A1 | With a task running for a while, `tt start --at <a time 15 minutes ago, such as 9:15 AM>` and choose a task | The running task is paused, the new one starts with 0:15, and the output ends with `as of 9:15 AM`. Required on Windows, where this isn't automated. |
+| A2 | `tt stop --ago 10m` | Done, with 10 minutes less than `tt status` showed. `as of` shows the time 10 minutes ago. |
+| A3 | With several paused tasks: `tt resume --at <a time after the chosen task was paused>` | The list appears, and the chosen task resumes at that time |
+| A4 | `tt start --at 2:30` in the afternoon | Read as 2:30 AM: if a timer is running since later than that, it's refused. Otherwise the output says `as of 2:30 AM`. Use `2:30pm` or `14:30` for the afternoon. |
+| A5 | `tt pause --at <a time in the future>` | "is in the future", and nothing changes |
+| A6 | `tt pause --at 9:15 AM` (no quotes) | Works the same as with quotes |
 
 ## Go/no-go
 

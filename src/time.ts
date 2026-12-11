@@ -50,6 +50,25 @@ export function parseLocalDate(input: string): Date | string {
   return date;
 }
 
+export const DURATION_HINT = "such as 20m, 1h, 1h30m or 1:30";
+
+/**
+ * Parses a duration typed as "20m", "1h", "1h30m" (spaces and "min" are fine)
+ * or "1:30", into milliseconds. Returns an error message instead if it can't.
+ */
+export function parseDuration(input: string): number | string {
+  const text = input.trim().toLowerCase().replace(/\s+/g, "");
+  if (/^\d+$/.test(text)) return `"${input.trim()}" needs a unit, ${DURATION_HINT}`;
+  const clockLike = /^(\d+):(\d{2})$/.exec(text);
+  const units = /^(?:(\d+)h(?:ours?|rs?)?)?(?:(\d+)m(?:in(?:utes?|s)?)?)?$/.exec(text);
+  let h: number, m: number;
+  if (clockLike) [h, m] = clockLike.slice(1).map(Number) as [number, number];
+  else if (units && (units[1] || units[2])) [h, m] = [Number(units[1] ?? 0), Number(units[2] ?? 0)];
+  else return `"${input.trim()}" isn't a duration. Use one ${DURATION_HINT}`;
+  if (clockLike && m > 59) return `"${input.trim()}" isn't a duration. Use one ${DURATION_HINT}`;
+  return (h * 60 + m) * 60_000;
+}
+
 export const TIME_FORMAT_HINT = "H:MM AM/PM or YYYY-MM-DD H:MM AM/PM";
 
 /**

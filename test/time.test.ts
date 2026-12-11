@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { formatDateTime, formatSession, parseLocalTime } from "../src/time";
+import { formatDateTime, formatSession, parseDuration, parseLocalTime } from "../src/time";
 
 // A zone with daylight saving, so clock changes can be tested.
 const savedTZ = process.env.TZ;
@@ -76,5 +76,23 @@ describe("formatSession", () => {
       "2026-12-10 11:00 PM–2026-12-11 1:00 AM",
     );
     expect(formatSession({ start: iso("2026-12-10 09:00"), end: null })).toBe("2026-12-10 9:00 AM–now");
+  });
+});
+
+describe("parseDuration", () => {
+  test("minutes, hours, both, and H:MM", () => {
+    const min = (n: number) => n * 60_000;
+    const cases: [string, number][] = [
+      ["20m", min(20)], ["20min", min(20)], ["20 mins", min(20)], ["1h", min(60)], ["2hrs", min(120)],
+      ["1h30m", min(90)], ["1h 30m", min(90)], [" 1H30M ", min(90)], ["1:30", min(90)], ["0:05", min(5)], ["0m", 0],
+    ];
+    for (const [input, ms] of cases) expect(parseDuration(input)).toBe(ms);
+  });
+
+  test("a bare number needs a unit; anything else is refused", () => {
+    expect(parseDuration("20")).toContain("needs a unit");
+    for (const bad of ["", "m", "h", "-5m", "1.5h", "5s", "1:75", "yesterday", "30m1h"]) {
+      expect(parseDuration(bad)).toBeString();
+    }
   });
 });

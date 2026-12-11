@@ -1,25 +1,32 @@
 // Append-only JSONL storage. This computer appends only to its own file and
-// reads every .jsonl file in the data folder (PLAN.md, "Sync").
+// reads every .jsonl file in the data folder (PLAN.md, "Sync"). src/config.ts
+// says which folder and which file.
 
 import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readdirSync, readSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { mergeRecords, parseLog, type Task } from "./tasks";
 
-/** A local folder until Phase 6 adds first-run setup. TT_DATA_DIR overrides it. */
-export function dataDir(): string {
-  const { env, platform } = process;
-  if (env.TT_DATA_DIR) return path.resolve(env.TT_DATA_DIR);
-  const home = os.homedir();
-  if (platform === "win32") return path.join(env.LOCALAPPDATA || path.join(home, "AppData", "Local"), "tinytime", "data");
-  if (platform === "darwin") return path.join(home, "Library", "Application Support", "tinytime", "data");
-  return path.join(env.XDG_DATA_HOME || path.join(home, ".local", "share"), "tinytime");
+/** The .jsonl files in a folder, sorted. None if the folder doesn't exist. */
+export function logFiles(dir: string): string[] {
+  try {
+    // Sorted so that a tie between two files resolves the same way everywhere.
+    return readdirSync(dir).filter((f) => f.endsWith(".jsonl")).sort();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw err;
+  }
 }
 
-/** This computer's file name, from its hostname until Phase 6 asks for a name. */
-export function ownFileName(hostname = os.hostname()): string {
-  const name = hostname.split(".")[0]!.toLowerCase().replace(/[^a-z0-9_-]+/g, "-");
-  return `${name || "computer"}.jsonl`;
+/** Every record in one folder, oldest first per file, without merging. */
+export async function readRecords(dir: string): Promise<{ records: Task[]; unreadable: string[] }> {
+  const records: Task[] = [];
+  const unreadable: string[] = [];
+  for (const file of logFiles(dir)) {
+    const log = parseLog(await Bun.file(path.join(dir, file)).text());
+    for (const r of log.records) records.push(r);
+    for (const line of log.badLines) unreadable.push(`${file}:${line}`);
+  }
+  return { records, unreadable };
 }
 
 export interface Loaded {
@@ -29,26 +36,12 @@ export interface Loaded {
 }
 
 export async function loadTasks(dir: string): Promise<Loaded> {
-  let files: string[];
-  try {
-    // Sorted so that a tie between two files resolves the same way everywhere.
-    files = readdirSync(dir).filter((f) => f.endsWith(".jsonl")).sort();
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { tasks: [], unreadable: [] };
-    throw err;
-  }
-  const records: Task[] = [];
-  const unreadable: string[] = [];
-  for (const file of files) {
-    const log = parseLog(await Bun.file(path.join(dir, file)).text());
-    for (const r of log.records) records.push(r);
-    for (const line of log.badLines) unreadable.push(`${file}:${line}`);
-  }
+  const { records, unreadable } = await readRecords(dir);
   return { tasks: mergeRecords(records), unreadable };
 }
 
 /** Appends all the copies in one write, so a change to two tasks stays together. */
-export function appendTasks(dir: string, tasks: Task[], fileName = ownFileName()): void {
+export function appendTasks(dir: string, tasks: Task[], fileName: string): void {
   if (tasks.length === 0) return;
   mkdirSync(dir, { recursive: true });
   const file = path.join(dir, fileName);

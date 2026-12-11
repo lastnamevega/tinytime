@@ -2,7 +2,7 @@
 
 TinyTime is a personal time-tracking CLI that replaces Toggl for one user. The executable is `tt`.
 
-**Status:** Phases 1 and 2 are done. CI passes on Linux, Windows, and macOS, so TinyTime stays on Bun. Phases 3 to 5 are built and need real use. Phase 6 is next.
+**Status:** Phases 1 and 2 are done. CI passes on Linux, Windows, and macOS, so TinyTime stays on Bun. Phases 3 to 6 are built and need real use, which completes the MVP once checked. `--at` and `--ago`, the first item after the MVP, are built too.
 
 ## Goals
 
@@ -194,11 +194,21 @@ Build first-run setup and `prompt`, move the data to Dropbox, and install `tt` o
 
 **Done when:** a task logged on one computer appears in reports on the others, and the prompt works in all three shells. **This completes the MVP.**
 
+**Results:** Built. Tests cover setup, two computers sharing a folder, `tt prompt`, and each shell's `tt init` code, from source and against the shipped executables in CI. Still to do: set up the real computers with Dropbox and check sync and the prompt by hand (see [TESTING.md](TESTING.md), section 9). Details the plan left open:
+- `tt setup` asks for the folder and the name, and runs by itself the first time a command needs data. `--folder` and `--name` skip the questions, so it also works without a terminal. Re-running it shows the current answers.
+- If Dropbox's `info.json` can be found, `<Dropbox>/tinytime` is suggested. The folder's parent must exist, so a typo doesn't create a new folder tree.
+- Names are lowercase letters, digits, `-` and `_`, prefilled from the hostname. A name another computer already uses in the folder must be confirmed, because two computers writing one file would cause Dropbox conflicts.
+- The settings file is `config.json` in a local per-user folder (`%LOCALAPPDATA%` on Windows, not the roaming `%APPDATA%`, since the name must stay with the computer). `TT_CONFIG_DIR` overrides it, and `TT_DATA_DIR` still overrides the data folder.
+- Setup offers to copy tasks from the folder used before Phase 6, if this computer has no file in the synced folder yet. It copies every record as is, so history and IDs are kept, and it leaves the old folder alone.
+- `tt prompt` shows `▶ <name> <total time>`, like `tt status`. It's empty when nothing is running or before setup, shows `tt?` on an error rather than an error message, cuts names at 40 characters, and adds `+1` when two timers are running.
+- `tt prompt` reads every file each time. Parsing and merging 5,000 tasks (1.1 MB) takes about 10 ms, so there's no cache. On the Windows 11 PC, `tt bench 50` with 5,000 tasks had a median of about 25 ms, and about 15 ms with little data, the same as Phase 1.
+- `tt init fish|bash|powershell` prints code for the startup file, rather than tt editing it. Each wraps the existing prompt (fish: the right prompt), keeps the last exit status (`$LASTEXITCODE` in PowerShell), and does nothing if loaded twice. Windows PowerShell 5.1 needed no `OutputEncoding` fix.
+
 ## After the MVP
 
 In rough priority order:
 
-1. `--at` and `--ago` for forgotten timers, such as `tt start --at 9:15` or `tt stop --ago 20m`
+1. ~~`--at` and `--ago` for forgotten timers, such as `tt start --at 9:15` or `tt stop --ago 20m`~~ **Built.** `start`, `pause`, `resume`, and `stop` take either. `--at` uses the same formats as `tt edit` (so `2:30` is 2:30 AM), and `--ago` takes `20m`, `1h`, `1h30m`, or `1:30`. A time in the future, before the running session started, or (for `resume`) before the task was last paused is refused. The output adds `as of <time>`. Moving the start of a running session is left to `tt edit`.
 2. Warnings for timers that have run suspiciously long
 3. Shell completions
 4. CSV export

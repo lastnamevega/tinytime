@@ -232,6 +232,51 @@ describe("actions", () => {
   });
 });
 
+describe("actions at an earlier time (--at, --ago)", () => {
+  const now = at("12:00");
+  const iso = (hhmm: string) => at(hhmm).toISOString();
+
+  test("start: the new session starts then, and the running task is paused then", () => {
+    const running = task("a", ["09:00-"]);
+    const [paused, started] = startTask([running], { name: "B", project: "Admin" }, now, at("11:15"));
+    expect(paused).toMatchObject({ id: "a", sessions: [{ start: iso("09:00"), end: iso("11:15") }], updatedAt: iso("12:00") });
+    expect(started).toMatchObject({ name: "B", sessions: [{ start: iso("11:15"), end: null }], updatedAt: iso("12:00") });
+    expect(elapsedMs(started!, now)).toBe(45 * MIN);
+  });
+
+  test("the running task can't be paused before it started", () => {
+    const running = task("a", ["11:30-"]);
+    expect(() => startTask([running], { name: "B", project: "Admin" }, now, at("11:15"))).toThrow(
+      /"Task a" has been running since .*, which is after /,
+    );
+    expect(() => pauseRunning([running], now, at("11:15"))).toThrow("has been running since");
+    expect(() => finishTask([running], "a", now, at("11:15"))).toThrow("has been running since");
+    // Exactly at the start is fine: a zero-length session.
+    expect(pauseRunning([running], now, at("11:30"))[0]!.sessions).toEqual([{ start: iso("11:30"), end: iso("11:30") }]);
+  });
+
+  test("pause and stop end the session then", () => {
+    expect(pauseRunning([task("a", ["09:00-"])], now, at("11:40"))[0]).toMatchObject({
+      status: "in_progress",
+      sessions: [{ end: iso("11:40") }],
+    });
+    expect(finishTask([task("a", ["09:00-"])], "a", now, at("11:40"))[0]).toMatchObject({
+      status: "done",
+      sessions: [{ end: iso("11:40") }],
+    });
+  });
+
+  test("resume: the new session starts then, but not before the task was paused", () => {
+    const paused = task("a", ["09:00-10:00", "10:30-11:00"]);
+    const running = task("b", ["11:00-"]);
+    const [b, a] = resumeTask([paused, running], "a", now, at("11:20"));
+    expect(b!.sessions).toEqual([{ start: iso("11:00"), end: iso("11:20") }]);
+    expect(a!.sessions.at(-1)).toEqual({ start: iso("11:20"), end: null });
+    expect(() => resumeTask([paused], "a", now, at("10:45"))).toThrow(/"Task a" was last paused at .*, which is after /);
+    expect(resumeTask([paused], "a", now, at("11:00"))).toHaveLength(1);
+  });
+});
+
 describe("corrections", () => {
   const span = (s: string): Session => task("x", [s]).sessions[0]!;
 

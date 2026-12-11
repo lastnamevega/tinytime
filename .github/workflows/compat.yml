@@ -162,8 +162,15 @@ jobs:
         shell: powershell
         run: .\scripts\ci\check-prompt.ps1
 
+      # Set up like a real install (no TT_DATA_DIR), with 5,000 finished
+      # tasks, a few years' worth, so `tt prompt` reads and merges a
+      # realistic amount of data on every run.
       - name: tt bench 50 and tt doctor (job summary)
         run: |
+          tmp=$(mktemp -d)
+          export TT_CONFIG_DIR="$tmp/config"
+          tt setup --folder "$tmp/data" --name bench
+          bun scripts/ci/seed-prompt.ts "$tmp/data" 5000
           bench=$(tt bench 50)
           echo "$bench"
           doctor=$(tt doctor)
@@ -171,7 +178,7 @@ jobs:
           {
             echo "### ${{ matrix.platform }}: tt bench 50"
             echo
-            echo "Runner timings are noisy; treat these as rough."
+            echo "With 5,000 finished tasks in the data folder. Runner timings are noisy; treat these as rough."
             echo
             echo '```'
             echo "$bench"

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { appendTasks, loadTasks, ownFileName } from "../src/store";
+import { appendTasks, loadTasks } from "../src/store";
 import { pauseRunning, startTask, type Task } from "../src/tasks";
 
 let dir: string;
@@ -56,9 +56,3 @@ test("appending nothing doesn't create a file", async () => {
   expect(await Bun.file(path.join(dir, "pc.jsonl")).exists()).toBe(false);
 });
 
-test("file names come from the hostname", () => {
-  expect(ownFileName("Linux-Desktop")).toBe("linux-desktop.jsonl");
-  expect(ownFileName("Vs-MacBook.local")).toBe("vs-macbook.jsonl");
-  expect(ownFileName("my pc/1")).toBe("my-pc-1.jsonl");
-  expect(ownFileName("")).toBe("computer.jsonl");
-});

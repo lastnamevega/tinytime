@@ -11,7 +11,7 @@ platform=$2
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-export TT_DATA_DIR="$tmp/data" # never touch real data when run locally
+export TT_DATA_DIR="$tmp/data" TT_CONFIG_DIR="$tmp/config" # never touch real data or settings when run locally
 
 fail() {
   echo "FAIL: $*" >&2
@@ -36,7 +36,7 @@ pass "S2 --help"
 
 # S3: doctor fills in every row and prints the Unicode test line intact.
 doctor=$("$tt" doctor) || fail "S3 doctor exited $?"
-for key in "bun" "os" "shell" "config dir" "time zone" "local time"; do
+for key in "bun" "os" "shell" "config file" "time zone" "local time"; do
   case "$doctor" in *"$key"*) ;; *) fail "S3 doctor has no '$key' row" ;; esac
 done
 case "$doctor" in

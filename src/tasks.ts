@@ -1,6 +1,8 @@
 // The task model: reading records, merging copies, time calculations, and the
 // timer rules. Everything here is pure; src/store.ts does the file access.
 
+import { formatLocal } from "./time";
+
 export type Status = "in_progress" | "done";
 
 export interface Session {
@@ -136,50 +138,77 @@ function update(task: Task, changes: Partial<Task>, now: Date): Task {
   return { ...task, ...changes, updatedAt };
 }
 
-/** Ends any running session, never before it started (again, clock differences). */
-function closeSessions(task: Task, now: Date): Session[] {
-  return task.sessions.map((s) =>
-    s.end === null ? { ...s, end: new Date(Math.max(now.getTime(), Date.parse(s.start))).toISOString() } : s,
-  );
+// `now` is when the change is made, and stamps updatedAt. `at` is when it
+// takes effect, if that was given as an earlier time (`--at` or `--ago`).
+
+/**
+ * Ends any running session. Without `at` it ends now, but never before it
+ * started (again, clock differences). An explicit `at` before the start is a
+ * mistake, so it's refused instead.
+ */
+function closeSessions(task: Task, now: Date, at?: Date): Session[] {
+  return task.sessions.map((s) => {
+    if (s.end !== null) return s;
+    const start = Date.parse(s.start);
+    if (at === undefined) return { ...s, end: new Date(Math.max(now.getTime(), start)).toISOString() };
+    if (at.getTime() < start) {
+      throw new Error(
+        `"${task.name}" has been running since ${formatLocal(new Date(start), now)}, which is after ${formatLocal(at, now)}`,
+      );
+    }
+    return { ...s, end: at.toISOString() };
+  });
 }
 
-const pause = (task: Task, now: Date) =>
-  update(task, { status: "in_progress", sessions: closeSessions(task, now) }, now);
+const pause = (task: Task, now: Date, at?: Date) =>
+  update(task, { status: "in_progress", sessions: closeSessions(task, now, at) }, now);
 
-export function pauseRunning(tasks: Task[], now: Date): Task[] {
-  return runningTasks(tasks).map((t) => pause(t, now));
+export function pauseRunning(tasks: Task[], now: Date, at?: Date): Task[] {
+  return runningTasks(tasks).map((t) => pause(t, now, at));
 }
 
 /** Starts a new task (cloning is the same thing), pausing whatever is running. */
-export function startTask(tasks: Task[], { name, project }: Pick<Task, "name" | "project">, now: Date): Task[] {
-  const time = now.toISOString();
+export function startTask(
+  tasks: Task[],
+  { name, project }: Pick<Task, "name" | "project">,
+  now: Date,
+  at?: Date,
+): Task[] {
   return [
-    ...pauseRunning(tasks, now),
+    ...pauseRunning(tasks, now, at),
     {
       id: crypto.randomUUID(),
       name,
       project,
       status: "in_progress",
-      sessions: [{ start: time, end: null }],
-      updatedAt: time,
+      sessions: [{ start: (at ?? now).toISOString(), end: null }],
+      updatedAt: now.toISOString(),
       deleted: false,
     },
   ];
 }
 
 /** Adds a session to a paused task, pausing whatever is running. */
-export function resumeTask(tasks: Task[], id: string, now: Date): Task[] {
+export function resumeTask(tasks: Task[], id: string, now: Date, at?: Date): Task[] {
   const task = tasks.find((t) => t.id === id);
   if (!task || !isPaused(task)) throw new Error("that task is no longer paused");
-  const sessions = [...task.sessions, { start: now.toISOString(), end: null }];
-  return [...pauseRunning(tasks, now), update(task, { sessions }, now)];
+  if (at !== undefined) {
+    const lastEnd = Math.max(...task.sessions.map((s) => Date.parse(s.end!)));
+    if (at.getTime() < lastEnd) {
+      throw new Error(
+        `"${task.name}" was last paused at ${formatLocal(new Date(lastEnd), now)}, which is after ${formatLocal(at, now)}`,
+      );
+    }
+  }
+  const sessions = [...task.sessions, { start: (at ?? now).toISOString(), end: null }];
+  return [...pauseRunning(tasks, now, at), update(task, { sessions }, now)];
 }
 
-/** Marks a running or paused task done. */
-export function finishTask(tasks: Task[], id: string, now: Date): Task[] {
+/** Marks a running or paused task done. `at` ends a running session then. */
+export function finishTask(tasks: Task[], id: string, now: Date, at?: Date): Task[] {
   const task = tasks.find((t) => t.id === id);
   if (!task || !(isRunning(task) || isPaused(task))) throw new Error("that task is no longer in progress");
-  return [update(task, { status: "done", sessions: closeSessions(task, now) }, now)];
+  return [update(task, { status: "done", sessions: closeSessions(task, now, at) }, now)];
 }
 
 // --- Corrections (tt edit) ---
