@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_BENCH_RUNS, formatElapsed, HELP, parseArgs, SHELLS, summarize, type Command, type TrackingCommand, type TrackOptions } from "../src/cli";
+import { DEFAULT_BENCH_RUNS, formatElapsed, formatElapsedMinutes, HELP, parseArgs, SHELLS, summarize, type Command, type TrackingCommand, type TrackOptions } from "../src/cli";
 
 describe("parseArgs", () => {
   test("tracking commands", () => {
@@ -80,15 +80,26 @@ describe("parseArgs", () => {
 });
 
 describe("formatElapsed", () => {
-  test("formats as H:MM", () => {
-    expect(formatElapsed(0)).toBe("0:00");
-    expect(formatElapsed(59_999)).toBe("0:00");
-    expect(formatElapsed(83 * 60_000)).toBe("1:23");
-    expect(formatElapsed(25 * 3_600_000 + 5 * 60_000)).toBe("25:05");
+  test("formats as H:MM:SS, rounded to the nearest second", () => {
+    expect(formatElapsed(0)).toBe("0:00:00");
+    expect(formatElapsed(499)).toBe("0:00:00");
+    expect(formatElapsed(500)).toBe("0:00:01");
+    expect(formatElapsed(59_499)).toBe("0:00:59");
+    expect(formatElapsed(59_500)).toBe("0:01:00");
+    expect(formatElapsed(3_599_500)).toBe("1:00:00");
+    expect(formatElapsed(83 * 60_000)).toBe("1:23:00");
+    expect(formatElapsed(25 * 3_600_000 + 5 * 60_000 + 7_000)).toBe("25:05:07");
+  });
+
+  test("the prompt's shorter form leaves off the seconds of the same rounded time", () => {
+    expect(formatElapsedMinutes(59_000)).toBe("0:00");
+    expect(formatElapsedMinutes(59_500)).toBe("0:01"); // formatElapsed shows 0:01:00
+    expect(formatElapsedMinutes(25 * 3_600_000 + 5 * 60_000 + 7_000)).toBe("25:05");
   });
 
   test("clamps negative durations (clock skew) to zero", () => {
-    expect(formatElapsed(-5_000)).toBe("0:00");
+    expect(formatElapsed(-5_000)).toBe("0:00:00");
+    expect(formatElapsedMinutes(-5_000)).toBe("0:00");
   });
 });
 

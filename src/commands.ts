@@ -2,6 +2,7 @@
 // runs edit (src/edit.ts), report (src/report.ts) and setup (src/setup.ts).
 // Loaded with a dynamic import so `tt prompt` never evaluates it.
 
+import { formatRate } from "./billing";
 import { formatElapsed, type ReportOptions, type SetupOptions, type TrackingCommand, type TrackOptions } from "./cli";
 import { dataLocation } from "./config";
 import { edit } from "./edit";
@@ -21,7 +22,7 @@ import {
   type Task,
 } from "./tasks";
 import { formatLocal, parseDuration, parseLocalTime } from "./time";
-import { chooseProject, commit, describe, Exit, openMenu, print, taskOptions } from "./ui";
+import { askRate, chooseProject, commit, describe, Exit, openMenu, print, taskOptions } from "./ui";
 
 type Run = (tasks: Task[], at: Date | undefined) => Promise<void> | void;
 
@@ -102,15 +103,16 @@ async function start(tasks: Task[], at: Date | undefined) {
   const NEW = "new";
   const choice = recent.length
     ? await menu.select("Start which task?", [
-        ...recent.map((t) => ({ value: t.id, label: t.name, hint: t.project })),
+        ...recent.map((t) => ({ value: t.id, label: t.name, hint: t.rate ? `${t.project} · ${formatRate(t.rate)}` : t.project })),
         { value: NEW, label: "New task…" },
       ])
     : NEW;
 
-  let task: Pick<Task, "name" | "project"> | undefined = recent.find((t) => t.id === choice);
+  let task: Pick<Task, "name" | "project" | "rate"> | undefined = recent.find((t) => t.id === choice);
   if (!task) {
     const name = await menu.text("Task name", "Name");
-    task = { name, project: await chooseProject(menu, recentProjects(tasks)) };
+    const project = await chooseProject(menu, recentProjects(tasks));
+    task = { name, project, rate: await askRate(menu) };
   }
   menu.close(withTime(await commit((current, now) => startTask(current, task, now, at)), at));
 }

@@ -46,6 +46,8 @@ function task(id: string, sessions: string[], extra: Partial<Task> = {}): Task {
   };
 }
 
+const HOURLY = { type: "hourly", cents: 8500 } as const;
+
 /** Appends changes to a log and merges it, as the store does. */
 const apply = (tasks: Task[], changes: Task[]) => mergeRecords([...tasks, ...changes]);
 const line = (t: Task) => JSON.stringify(t) + "\n";
@@ -350,5 +352,61 @@ describe("corrections", () => {
     const edited = task("a", ["09:00-10:00"]);
     const tasks = [edited, task("b", ["09:30-09:45"]), task("c", ["10:00-11:00"]), task("d", ["08:00-"])];
     expect(overlappingTasks(tasks, edited, at("12:00")).map((t) => t.id)).toEqual(["b", "d"]);
+  });
+});
+
+describe("rounding durations", () => {
+  test("each session rounds to the nearest second, so the sessions add up to the total", () => {
+    const session = (startMs: number, ms: number) => ({ start: new Date(startMs).toISOString(), end: new Date(startMs + ms).toISOString() });
+    const base = at("09:00").getTime();
+    const t = task("a", [], { sessions: [session(base, 1_400), session(base + 10_000, 1_400), session(base + 20_000, 1_500)] });
+    expect(elapsedMs(t, at("12:00"))).toBe(4_000); // 1 + 1 + 2, not 4.3
+    expect(elapsedMs({ ...t, sessions: [{ start: at("09:00").toISOString(), end: null }] }, new Date(base + 2_500))).toBe(3_000);
+  });
+});
+
+describe("billable rates", () => {
+  const now = at("12:00");
+
+  test("a new task has the rate it's given, or no rate at all", () => {
+    const started = (rate?: typeof HOURLY) => startTask([], { name: "N", project: "P", rate }, now)[0]!;
+    expect(started(HOURLY).rate).toEqual(HOURLY);
+    expect(started()).not.toHaveProperty("rate");
+  });
+
+  test("the rate stays through pause, resume, finish and edits, and survives the log", () => {
+    const t = task("a", ["09:00-"], { rate: HOURLY });
+    const [paused] = pauseRunning([t], at("10:00"));
+    const [resumed] = resumeTask([paused!], "a", at("11:00"));
+    const [done] = finishTask([resumed!], "a", now);
+    const [edited] = editTask([done!], { ...done!, name: "Renamed" }, now);
+    for (const copy of [paused, resumed, done, edited]) expect(copy!.rate).toEqual(HOURLY);
+    expect(parseLog(JSON.stringify(edited) + "\n").records[0]!.rate).toEqual(HOURLY);
+  });
+
+  test("an edit can set, change and remove the rate", () => {
+    const t = task("a", ["09:00-10:00"]);
+    const [set] = editTask([t], { ...t, rate: HOURLY }, now);
+    expect(set!.rate).toEqual(HOURLY);
+    const flat = { type: "flat", cents: 100 } as const;
+    const [changed] = editTask([set!], { ...set!, rate: flat }, now);
+    expect(changed!.rate).toEqual(flat);
+    const [removed] = editTask([changed!], { ...changed!, rate: undefined }, now);
+    expect(JSON.stringify(removed)).not.toContain("rate");
+  });
+
+  test("records without a rate are still read, and a damaged rate makes the line unreadable", () => {
+    const line = (rate: unknown) => JSON.stringify({ ...task("a", ["09:00-10:00"]), rate }) + "\n";
+    expect(parseLog(line(undefined))).toMatchObject({ badLines: [] });
+    expect(parseLog(line(HOURLY))).toMatchObject({ badLines: [] });
+    for (const bad of [85, null, { type: "daily", cents: 1 }, { type: "flat", cents: 1.5 }, { type: "flat", cents: -1 }, { type: "flat" }]) {
+      expect(parseLog(line(bad))).toMatchObject({ records: [], badLines: [1] });
+    }
+  });
+
+  test("the clone list offers the newest rate of a name and project", () => {
+    const older = task("a", ["09:00-10:00"], { name: "N", rate: HOURLY });
+    const newer = task("b", ["11:00-11:30"], { name: "N", rate: { type: "flat", cents: 100 } });
+    expect(cloneCandidates([older, newer]).map((t) => t.rate)).toEqual([{ type: "flat", cents: 100 }]);
   });
 });

@@ -1,8 +1,10 @@
-// tt edit: fix a task's name, project, status, or session times, or delete it.
+// tt edit: fix a task's name, project, billable rate, status, or session times,
+// or delete it.
 //
 // Changes are collected in a draft and saved together, so Ctrl+C or Esc at any
 // point leaves the data as it was.
 
+import { formatRate } from "./billing";
 import { formatElapsed } from "./cli";
 import {
   byRecency,
@@ -18,7 +20,7 @@ import {
   type Task,
 } from "./tasks";
 import { formatDate, formatDateTime, formatSession, parseLocalTime, TIME_FORMAT_HINT } from "./time";
-import { chooseProject, describe, Exit, openMenu, save, type Menu, type Option } from "./ui";
+import { askRate, chooseProject, describe, Exit, openMenu, save, type Menu, type Option } from "./ui";
 
 export async function edit(tasks: Task[]) {
   if (!tasks.length) throw new Exit("there are no tasks to edit", 1);
@@ -39,6 +41,7 @@ export async function edit(tasks: Task[]) {
           ? { value: "status", label: "Mark as in progress" }
           : { value: "status", label: "Mark as done", hint: isRunning(draft) ? "stops the timer" : undefined },
         { value: "sessions", label: "Change times", hint: plural(draft.sessions.length, "session") },
+        { value: "rate", label: "Change billable rate", hint: draft.rate ? formatRate(draft.rate) : "none" },
         { value: "delete", label: "Delete this task…" },
         changed ? { value: "save", label: "Save changes" } : { value: "quit", label: "Close", hint: "nothing changed" },
       ],
@@ -57,6 +60,9 @@ export async function edit(tasks: Task[]) {
         break;
       case "sessions":
         draft = await editSessions(menu, draft);
+        break;
+      case "rate":
+        draft = { ...draft, rate: await askRate(menu, draft.rate) };
         break;
       case "delete":
         if (!(await menu.confirm(`Delete "${draft.name}" and all its time?`))) {
@@ -199,5 +205,5 @@ function pickOptions(tasks: Task[]): Option[] {
 
 const statusText = (t: Task) => (isRunning(t) ? "running" : t.status === "done" ? "done" : "paused");
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const key = (t: Task) => JSON.stringify([t.name, t.project, t.status, t.sessions]);
+const key = (t: Task) => JSON.stringify([t.name, t.project, t.rate, t.status, t.sessions]);
 const deleted = (t: Task) => `Deleted: ${t.name} · ${t.project}`;

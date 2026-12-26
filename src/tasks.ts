@@ -1,6 +1,8 @@
 // The task model: reading records, merging copies, time calculations, and the
 // timer rules. Everything here is pure; src/store.ts does the file access.
 
+import { isRate, type Rate } from "./billing";
+import { roundToSecond } from "./cli";
 import { formatLocal } from "./time";
 
 export type Status = "in_progress" | "done";
@@ -16,6 +18,8 @@ export interface Task {
   id: string;
   name: string;
   project: string;
+  /** Left out if the task isn't billable. */
+  rate?: Rate;
   status: Status;
   sessions: Session[];
   updatedAt: string;
@@ -33,6 +37,7 @@ function isTask(v: any): v is Task {
     typeof v.id === "string" &&
     typeof v.name === "string" &&
     typeof v.project === "string" &&
+    (v.rate === undefined || isRate(v.rate)) &&
     (v.status === "in_progress" || v.status === "done") &&
     Array.isArray(v.sessions) &&
     v.sessions.every((s: any) => isTime(s?.start) && (s.end === null || isTime(s.end))) &&
@@ -86,11 +91,14 @@ export function mergeRecords(records: Iterable<Task>): Task[] {
 export const isRunning = (t: Task) => t.sessions.some((s) => s.end === null);
 export const isPaused = (t: Task) => t.status === "in_progress" && !isRunning(t);
 
-/** Total time over all sessions. A running session counts up to `now`. */
+/**
+ * Total time over all sessions, each rounded to the nearest second, so the
+ * sessions shown add up to the total shown. A running session counts up to `now`.
+ */
 export function elapsedMs(task: Task, now: Date): number {
   return task.sessions.reduce((sum, s) => {
     const end = s.end === null ? now.getTime() : Date.parse(s.end);
-    return sum + Math.max(0, end - Date.parse(s.start));
+    return sum + roundToSecond(Math.max(0, end - Date.parse(s.start)));
   }, 0);
 }
 
@@ -108,7 +116,7 @@ export const pausedTasks = (tasks: Task[]) => byRecency(tasks.filter(isPaused));
 
 /**
  * Recent tasks to offer for cloning. Clones share a name and project, so each
- * pair is listed once. The running task is left out.
+ * pair is listed once, with its newest rate. The running task is left out.
  */
 export function cloneCandidates(tasks: Task[], limit = 5): Task[] {
   const key = (t: Task) => JSON.stringify([t.name, t.project]);
@@ -170,7 +178,7 @@ export function pauseRunning(tasks: Task[], now: Date, at?: Date): Task[] {
 /** Starts a new task (cloning is the same thing), pausing whatever is running. */
 export function startTask(
   tasks: Task[],
-  { name, project }: Pick<Task, "name" | "project">,
+  { name, project, rate }: Pick<Task, "name" | "project" | "rate">,
   now: Date,
   at?: Date,
 ): Task[] {
@@ -180,6 +188,7 @@ export function startTask(
       id: crypto.randomUUID(),
       name,
       project,
+      ...(rate && { rate }),
       status: "in_progress",
       sessions: [{ start: (at ?? now).toISOString(), end: null }],
       updatedAt: now.toISOString(),
@@ -262,9 +271,9 @@ export function editTask(tasks: Task[], draft: Task, now: Date): Task[] {
     throw new Error("a session can't end before it starts");
   }
   if (draft.sessions.filter((s) => s.end === null).length > 1) throw new Error("only one session can be running");
-  const { name, project, status } = draft;
+  const { name, project, rate, status } = draft;
   const sessions = [...draft.sessions].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-  return [update(current, withStatus({ ...current, name, project, status, sessions }, status, now), now)];
+  return [update(current, withStatus({ ...current, name, project, rate, status, sessions }, status, now), now)];
 }
 
 /** Deletes a task, unless it changed since it was loaded. */

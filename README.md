@@ -2,7 +2,7 @@
 
 A personal time-tracking CLI. Design and build order: [PLAN.md](PLAN.md).
 
-**Status:** The MVP (Phases 1 to 6) is built. `tt` tracks time with `start`, `pause`, `resume`, `stop`, and `status`, fixes mistakes with `edit`, and adds up time with `report`. It shares its data between computers through Dropbox and shows the running task in the shell prompt. `--at` and `--ago` fix forgotten timers. CI checks Linux, macOS, and Windows on every push. See [TESTING.md](TESTING.md) for the cross-OS test plan; section 9 has the hands-on checks for Phase 6.
+**Status:** The MVP (Phases 1 to 6) is built. `tt` tracks time with `start`, `pause`, `resume`, `stop`, and `status`, fixes mistakes with `edit`, and adds up time and billable amounts with `report`. It shares its data between computers through Dropbox and shows the running task in the shell prompt. `--at` and `--ago` fix forgotten timers. CI checks Linux, macOS, and Windows on every push. See [TESTING.md](TESTING.md) for the cross-OS test plan; section 9 has the hands-on checks for Phase 6.
 
 ## Install
 
@@ -70,22 +70,58 @@ To try things out without touching your real data, set `TT_DATA_DIR` to another 
 
 | Command | Behavior |
 |---|---|
-| `tt start` | Clone one of the 5 most recent tasks, or type a new name and choose a project. Pauses the running task. |
+| `tt start` | Clone one of the 5 most recent tasks, or type a new name, choose a project, and optionally give a [billable rate](#billable-rates). Pauses the running task. |
 | `tt pause` | Stop the clock; the task stays in progress |
 | `tt resume` | Continue a paused task. Shows a list if there are several. |
 | `tt stop` | Stop the clock and mark the task done. With no timer running, choose a paused task to mark done. |
 | `tt start --at 9:15`, `tt stop --ago 20m` | For forgotten timers: `start`, `pause`, `resume`, and `stop` can take effect at an earlier time. See below. |
-| `tt status` | Show the current task and its total time |
-| `tt edit` | Choose a task, then rename it, change its project or status, change, add, or delete its sessions, or delete it. Times are typed in local time, with or without a date: `2:30 PM`, `2pm`, or `2026-12-10 2:30 PM`. Without AM or PM, a time is read as 24-hour (`14:30`). Nothing is saved until "Save changes". |
-| `tt report` | Show time per task and per project. Asks for the first and last day, both prefilled with today. Clear the first to start from the first entry. |
+| `tt status` | Show the current task, its total time, and its billable amount, if it has a rate |
+| `tt edit` | Choose a task, then rename it, change its project, billable rate, or status, change, add, or delete its sessions, or delete it. Times are typed in local time, with or without a date: `2:30 PM`, `2pm`, or `2026-12-10 2:30 PM`. Without AM or PM, a time is read as 24-hour (`14:30`). Nothing is saved until "Save changes". |
+| `tt report` | Show time and billable amounts per task and per project. Asks for the first and last day, both prefilled with today. Clear the first to start from the first entry. |
 | `tt report --from 2026-10-01 --to 2026-12-31` | The same without asking. Both days are included. Without `--to` it ends today; without `--from` it starts at the first entry. |
 | `tt report --combined` | Add tasks with the same name and project together. Works with or without dates. Otherwise each task has its own line. |
 | `tt setup` | Change the synced folder or this computer's name (see [Set up](#set-up)) |
 | `tt prompt`, `tt init SHELL` | Show the running task in the shell prompt (see [Prompt](#prompt)) |
 
-Times of day are always shown with AM or PM. Durations are shown as hours and minutes, so `1:30` is an hour and a half.
+Times of day are always shown with AM or PM. Durations are rounded to the nearest second and shown as hours, minutes, and seconds, so `1:30:00` is an hour and a half. The exception is `tt prompt`, which leaves off the seconds.
 
 `tt help` (or `--help`, `-h`, or just `tt`) lists every command. `tt version` (or `--version`, `-v`) prints the version.
+
+### Billable rates
+
+A task can have a rate, in US dollars. `tt start` asks for one when you create a new task; press Enter to skip it. To add, change, or remove a rate later, use `tt edit` → "Change billable rate", and clear the box to remove it.
+
+| Rate | Typed as | Amount |
+|---|---|---|
+| Hourly | `85/hr`, `$85.50/h`, `85 per hour`, `85 hourly` | The rate times the task's exact time, to the nearest cent |
+| Flat | `500 flat`, `$1,500.00 flat` | The rate, however long the task takes |
+
+A clone gets the same rate as the task it was cloned from, and a flat rate is charged again for the clone, because it's a new task.
+
+`tt status`, like the other commands that print a task, adds the amount so far:
+
+```
+▶ Login · Website · 1:30:00 · $127.50 ($85.00/hr)
+▶ Redesign · Website · 12:00:00 · $500.00 flat
+```
+
+`tt report` adds an amount column for tasks, projects, and the total, if any task in the report has a rate. Tasks without one count as nothing:
+
+```
+Report: 2026-12-01 to 2026-12-31
+
+14:15:00  $627.50  Website
+├─ 12:00:00  $500.00  Redesign ($500.00 flat)
+├─  1:30:00  $127.50  Login ($85.00/hr)
+└─  0:45:00           Meeting
+
+14:15:00  $627.50  Total
+```
+
+- An hourly rate bills only the time inside the report's dates.
+- A flat rate counts once, in a report that includes the day the task started, so monthly reports never bill it twice. In a later report, the task's amount is $0.00 and it says when the rate was counted: `($500.00 flat, counted on 2026-11-28)`.
+- An hourly amount is the time shown on its line, rounded to the nearest second, times its rate, then rounded to the nearest cent. You can check a line by hand: $85.00/hr for `1:30:40` is $128.44. The same goes for a `--combined` line, which lists every rate among its tasks and prices the time at each rate separately.
+- Project and total lines add up the lines below them, both time and amount, so they always add up exactly. Because each line is rounded to the cent, a project or total amount can differ by up to half a cent per line from its time times the rate. For the same reason, a report's total can differ by a few cents with and without `--combined`.
 
 ### Forgotten timers: `--at` and `--ago`
 
@@ -183,6 +219,7 @@ TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
 | `src/report.ts` | `tt report`: its form, date ranges, totals, and output |
 | `src/ui.ts` | Shared menu wrapper, output, and saving |
 | `src/time.ts` | Showing and parsing local times, dates, and durations |
+| `src/billing.ts` | Billable rates and amounts: parsing, showing, and calculating them |
 | `src/tasks.ts` | Task model: merging, time calculations, and timer rules (pure functions) |
 | `src/store.ts` | Reading and appending the JSONL files |
 | `src/cli.ts` | Argument parsing and small pure helpers (no heavy imports) |

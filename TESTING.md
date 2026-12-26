@@ -45,14 +45,14 @@ These commands are used in the tests:
 
 | Command | Purpose |
 |---|---|
-| `tt start` | Choose a recent task to clone or "New task…". A new task asks for a name, then a project (the most recent is preselected). **It saves data**, so set `TT_DATA_DIR` to a scratch folder for these tests. |
+| `tt start` | Choose a recent task to clone or "New task…". A new task asks for a name, then a project (the most recent is preselected), then an optional billable rate. **It saves data**, so set `TT_DATA_DIR` to a scratch folder for these tests. |
 | `tt prompt` | Prints the running task and its time, such as `▶ ABC-123 Fix login redirect 1:23`, with no trailing newline. Prints nothing if no timer is running, so start one before the encoding and feel tests. Used for the startup and encoding tests. |
 | `tt init fish\|bash\|powershell` | Prints the prompt setup for a shell. Used in section 9. |
 | `tt setup` | Asks for the synced folder and this computer's name. Also runs the first time a command needs data. Used in section 9. |
 | `tt bench [N]` | Runs `tt prompt` N times and prints min, median, p95, and max. |
 | `tt doctor` | Shows the OS, shell, terminal, TTY, locale, time zone, settings file, data file, and a Unicode test line. |
-| `tt edit` | Fixes a task's name, project, status, or times, or deletes it. Used in section 7. **It saves data** too. |
-| `tt report` | Shows time per task and per project for a date range. Used in section 8. |
+| `tt edit` | Fixes a task's name, project, billable rate, status, or times, or deletes it. Used in section 7. **It saves data** too. |
+| `tt report` | Shows time and billable amounts per task and per project for a date range. Used in section 8. |
 | `tt version`, `--version`, `-v` | Prints the version |
 | `tt help`, `--help`, `-h` | Prints the help. So does `tt` with no arguments. |
 
@@ -181,8 +181,8 @@ For each required cell, switch to a new [scratch data folder](#use-a-scratch-dat
 | # | Steps | Expected |
 |---|---|---|
 | M1 | `tt start` → Enter on the empty name | The message "Name can't be empty" appears and the prompt stays open. |
-| M2 | Continue M1: type `Écrire tests`, then Backspace twice and retype `ts`. Press Enter. Type the project `Website` and press Enter. | Accented characters display and delete correctly. Ends with `▶ Écrire tests · Website · 0:00`. Exit code `0`. |
-| M3 | `tt start` (the name prompt opens directly, since the only task is running). Type `Planning` → Enter → **↓** to "New project…" → Enter → type `Admin` → Enter | "Website" is preselected in the project list. Ends with `Paused: Écrire tests …` and `▶ Planning · Admin · 0:00`. |
+| M2 | Continue M1: type `Écrire tests`, then Backspace twice and retype `ts`. Press Enter. Type the project `Website` and press Enter. Press Enter again to skip the billable rate. | Accented characters display and delete correctly. Ends with `▶ Écrire tests · Website · 0:00:00`. Exit code `0`. |
+| M3 | `tt start` (the name prompt opens directly, since the only task is running). Type `Planning` → Enter → **↓** to "New project…" → Enter → type `Admin` → Enter → Enter | "Website" is preselected in the project list. Ends with `Paused: Écrire tests …` and `▶ Planning · Admin · 0:00:00`. |
 | M4 | `tt pause`, then `tt start` → **↓** → Enter | The highlight moves with the arrow. "Écrire tests" is selected and starts right away as a new task, in "Website". |
 | M5 | `tt start` → **Ctrl+C** at the first menu. Repeat at the "Task name" text box and at the project list. | Each time prints "Cancelled. Nothing was changed." Exit code `130`. `tt status` shows the same task as before. |
 | M6 | `tt start` → **Esc** at the first menu | Same as M5. |
@@ -322,6 +322,8 @@ This checks the Phase 4 "Done when" item: any mistake can be fixed without openi
 | E10 | Mark a done task as in progress, then a paused one as done | Each status changes; `tt resume` offers the first one |
 | E11 | Delete this task… → Yes | `Deleted:` and the name. It's gone from `tt start`, `tt resume`, and `tt edit`. |
 | E12 | Make a few changes, then press Esc | "Cancelled. Nothing was changed." and the task is as before |
+| E13 | Change billable rate → type `85` → Enter, then `85/hr` → Enter, then "Save changes" | A bare number is refused and the box stays open. `Saved.` shows the amount and `($85.00/hr)`. |
+| E14 | Change billable rate again, clear the box → Enter, then "Save changes" | `Saved.` shows no amount, and neither does `tt report` |
 
 ## 8. Phase 5: reports
 
@@ -336,6 +338,8 @@ The calculations are covered by unit tests. This checks the form, which has no a
 | R5 | `tt report --from` with the first day of the day trial | The totals per task and per project match Toggl |
 | R6 | `tt report --to` with today's date, piped to a file | The file has the same report, with accented names intact |
 | R7 | With two tasks of the same name and project today: `tt report`, then again with "Yes" for combining | First they have a line each, with the time they started. Then they share one line that says `(2 tasks)`. The totals are the same. |
+| R8 | `tt start` two new tasks, one at `85/hr` and one at `500 flat`, then `tt status` and `tt report` | `tt status` shows the amount. The report has an amount column, and the project and the total add up the two tasks. |
+| R9 | Report a range that starts after the flat task's first day but includes later time on it | Its amount is `$0.00`, and it says `counted on` and the day it started |
 
 ## 9. Phase 6: multiple computers, the prompt, and forgotten timers
 

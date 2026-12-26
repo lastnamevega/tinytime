@@ -4,7 +4,7 @@
 // imports nothing heavy. Parsing and merging several years of data takes
 // about 10 ms, so there's no cache (PLAN.md, Phase 6).
 
-import { formatElapsed } from "./cli";
+import { formatElapsedMinutes } from "./cli";
 import { dataLocation } from "./config";
 import { loadTasks } from "./store";
 import { elapsedMs, runningTasks } from "./tasks";
@@ -28,7 +28,7 @@ export async function promptSegment(now = new Date()): Promise<{ text: string; e
   const task = running[0];
   if (!task) return { text: "", empty: "not-running" };
   const others = running.length > 1 ? ` +${running.length - 1}` : "";
-  return { text: `▶ ${shorten(task.name, MAX_PROMPT_NAME)} ${formatElapsed(elapsedMs(task, now))}${others}` };
+  return { text: `▶ ${shorten(task.name, MAX_PROMPT_NAME)} ${formatElapsedMinutes(elapsedMs(task, now))}${others}` };
 }
 
 /**

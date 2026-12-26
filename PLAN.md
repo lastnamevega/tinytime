@@ -13,7 +13,7 @@ TinyTime is a personal time-tracking CLI that replaces Toggl for one user. The e
 - Work offline on Linux, Windows, and macOS, with data shared between computers.
 - Stay small enough for one person to maintain easily.
 
-**Not included:** accounts, multiple users, a server, billing, tags, or importing Toggl history.
+**Not included:** accounts, multiple users, a server, sending invoices, tags, or importing Toggl history.
 
 ## Stack
 
@@ -37,9 +37,9 @@ Go is the fallback if phases 1 and 2 show that Bun executables don't work well e
 | `tt pause` | Stops the clock and sets the task to in progress. |
 | `tt resume` | Continues a paused task. |
 | `tt stop` | Stops the clock and sets the task to done. |
-| `tt status` | Shows the current task and its elapsed time. |
-| `tt edit` | Changes a task's name, project, status, or session timestamps, or deletes a mistake. |
-| `tt report` | Shows time per task and per project for a date range. |
+| `tt status` | Shows the current task, its elapsed time, and its billable amount. |
+| `tt edit` | Changes a task's name, project, billable rate, status, or session timestamps, or deletes a mistake. |
+| `tt report` | Shows time and billable amounts per task and per project for a date range. |
 | `tt prompt` | Prints the current task and elapsed time for use in a shell prompt. |
 
 The first run asks for the synced folder and a unique name for the computer. These settings are stored locally, outside the synced folder.
@@ -69,7 +69,7 @@ The first run asks for the synced folder and a unique name for the computer. The
 
 ## Data
 
-A **task** has a name, project, status, and one or more **sessions**. Each session has a start time and an end time; a running session has no end time. Pausing ends the current session, and resuming adds a new one.
+A **task** has a name, project, status, and one or more **sessions**, and optionally a billable **rate**. Each session has a start time and an end time; a running session has no end time. Pausing ends the current session, and resuming adds a new one.
 
 Example record (one line in the file, expanded here for readability):
 
@@ -87,6 +87,8 @@ Example record (one line in the file, expanded here for readability):
   "deleted": false
 }
 ```
+
+A billable task also has a `rate`, in whole cents of US dollars, such as `"rate": { "type": "hourly", "cents": 8500 }` or `"rate": { "type": "flat", "cents": 50000 }`. Tasks without a rate leave it out, so older records stay valid and older versions of `tt` keep the rate when they change a task.
 
 Times are stored in UTC. They are displayed and entered in local time, always displayed with AM or PM and never in 24-hour format, and report days use local midnight.
 
@@ -182,7 +184,7 @@ Build `report` with the interactive form and the `--from` and `--to` options.
 **Results:** Built, with unit tests for every item above and PTY tests for the form. Still to do: compare a real report with Toggl (see [TESTING.md](TESTING.md), section 8). Details the plan left open:
 - Tasks branch off below their project, most time first.
 - Every task has its own line. Tasks with the same name and project also show when they started, to tell them apart. `--combined`, or a question in the form (No by default), adds them together on one line instead, with the number of tasks.
-- Totals are exact, because they're used for invoicing. Times are cut to whole minutes only when shown, so the lines can add up to slightly less than a total.
+- Each session's time is rounded to the nearest second, and totals add up those rounded times, so the lines always add up to a total. (Billed time and shown time are the same number, which matters for invoicing.)
 - If two tasks overlap, each counts its full time.
 - A task is marked as running only if its running session is inside the range.
 - In the form, clearing the end date means today.
@@ -214,5 +216,12 @@ In rough priority order:
 3. Shell completions
 4. CSV export
 5. A local web view
+
+**Billable rates, added after the MVP: built.** `tt start` asks for an optional rate when creating a task, and `tt edit` changes or removes it. Clones keep the rate. Details:
+- Any output that describes a task (`tt status`, `pause`, `stop`, and so on) adds its amount. `tt prompt` doesn't, so money doesn't appear in every shell prompt.
+- Sessions are stored to the millisecond, but every duration is rounded to the nearest second before it's shown or billed. Durations are shown as H:MM:SS, except in `tt prompt`, which has no amounts, updates only on a redraw, and leaves off the seconds. So a line's time and amount always agree.
+- Money is kept in whole cents. Hourly amounts are rounded per line, and totals add up the rounded amounts, so the lines of a report add up to its totals, whether combined or not.
+- Hourly rates bill the time inside the report's range, like sessions crossing its ends. A flat rate counts once, in a range with the day the task started, so reports for back-to-back periods never bill it twice. Other reports show $0.00 for it and the date it was counted.
+- A rate has to say `/hr` or `flat`: a bare `85` is refused rather than guessed.
 
 Date shortcuts such as `--from monday` are worth adding if typing report dates gets tedious.

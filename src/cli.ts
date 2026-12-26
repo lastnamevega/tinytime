@@ -154,16 +154,16 @@ function parseReportArgs(args: string[]): Command {
 export const HELP = `tt — TinyTime
 
 Usage:
-  tt start                   Start a new task, or clone a recent one
+  tt start                   Start a new task, with an optional billable rate, or clone a recent one
   tt pause                   Stop the clock; the task stays in progress
   tt resume                  Continue a paused task
   tt stop                    Stop the clock and mark the task done
       --at TIME              Any of these four, as of a time today (9:15 AM, 2pm,
                              14:30) or on another day ("2026-12-10 9:15 AM")
       --ago DURATION         Any of these four, as of 20m, 1h, 1h30m or 1:30 ago
-  tt status                  Show the current task and its elapsed time
-  tt edit                    Fix a task's name, project, status or times, or delete it
-  tt report                  Show time per task and project. Asks for the dates, unless given:
+  tt status                  Show the current task, its elapsed time and billable amount
+  tt edit                    Fix a task's name, project, rate, status or times, or delete it
+  tt report                  Show time and billable amounts per task and project. Asks for the dates, unless given:
       --from YYYY-MM-DD      First day (if left out: the first entry)
       --to YYYY-MM-DD        Last day, included (if left out: today)
       --combined             Add tasks with the same name and project together
@@ -180,12 +180,27 @@ Usage:
   tt help, --help, -h        Print this help
 `;
 
-/** Formats milliseconds as H:MM, as `tt prompt` and `tt status` show them. */
+/**
+ * Milliseconds rounded to the nearest second. Every duration is rounded with
+ * this, so the time shown and the time billed are always the same number.
+ */
+export const roundToSecond = (ms: number) => Math.round(ms / 1000) * 1000;
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** Formats milliseconds as H:MM:SS, as everything but `tt prompt` shows them. */
 export function formatElapsed(ms: number): string {
-  const totalMinutes = Math.max(0, Math.floor(ms / 60_000));
-  const h = Math.floor(totalMinutes / 60);
-  const m = totalMinutes % 60;
-  return `${h}:${String(m).padStart(2, "0")}`;
+  const seconds = Math.max(0, roundToSecond(ms) / 1000);
+  return `${formatElapsedMinutes(ms)}:${pad2(seconds % 60)}`;
+}
+
+/**
+ * Formats milliseconds as H:MM, for `tt prompt`, which shows no amounts and
+ * only updates on a redraw. The seconds are left off, not rounded into the minutes.
+ */
+export function formatElapsedMinutes(ms: number): string {
+  const minutes = Math.floor(Math.max(0, roundToSecond(ms) / 1000) / 60);
+  return `${Math.floor(minutes / 60)}:${pad2(minutes % 60)}`;
 }
 
 export interface BenchStats {

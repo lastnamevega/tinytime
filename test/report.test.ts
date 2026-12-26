@@ -186,6 +186,111 @@ describe("buildReport", () => {
   });
 });
 
+describe("billable amounts", () => {
+  test("a shown time and its amount agree: both use the time rounded to the nearest second", () => {
+    const t = task("Login", "P", ["2026-12-10 09:00", "2026-12-10 10:30"]);
+    const lines = (extraMs: number) => {
+      const end = new Date(at("2026-12-10 10:30").getTime() + extraMs).toISOString();
+      const billable = { ...t, rate: { type: "hourly" as const, cents: 8500 }, sessions: [{ ...t.sessions[0]!, end }] };
+      return formatReport(buildReport([billable], range("2026-12-10"), at(NOW))).slice(2, 4);
+    };
+    expect(lines(40_499)).toEqual(["1:30:40  $128.44  P", "└─ 1:30:40  $128.44  Login ($85.00/hr)"]);
+    expect(lines(40_500)).toEqual(["1:30:41  $128.47  P", "└─ 1:30:41  $128.47  Login ($85.00/hr)"]);
+  });
+
+  const hourly = (cents: number) => ({ rate: { type: "hourly" as const, cents } });
+  const flat = (cents: number) => ({ rate: { type: "flat" as const, cents } });
+  const billed = (t: Task, rate: { rate: Task["rate"] }) => ({ ...t, ...rate });
+
+  test("an hourly rate bills the time inside the range, seconds included", () => {
+    const t = billed(task("Login", "P", ["2026-12-09 23:00", "2026-12-10 02:00"]), hourly(8500));
+    const report = (from: string, to = from) => buildReport([t], range(from, to), at(NOW));
+    expect(report("2026-12-09", "2026-12-10").totalCents).toBe(25500);
+    expect(report("2026-12-09").totalCents).toBe(8500);
+    expect(report("2026-12-10").projects[0]).toMatchObject({ cents: 17000, rows: [{ cents: 17000, rates: ["$85.00/hr"] }] });
+    const start = at("2026-12-10 09:00");
+    const seconds = { ...t, sessions: [{ start: start.toISOString(), end: new Date(start.getTime() + 100_000).toISOString() }] };
+    expect(buildReport([seconds], range("2026-12-10"), at(NOW)).totalCents).toBe(236); // 100 s at $85/hr = $2.3611
+  });
+
+  test("a running timer bills up to now", () => {
+    const t = billed(task("Now", "P", ["2026-12-11 11:30"]), hourly(10000));
+    expect(buildReport([t], range("2026-12-11"), at(NOW)).totalCents).toBe(5000);
+  });
+
+  test("a flat rate counts once across back-to-back ranges, in the one where the task started", () => {
+    const t = billed(task("Redesign", "P", ["2026-11-30 09:00", "2026-11-30 10:00"], ["2026-12-02 09:00", "2026-12-02 10:00"]), flat(50000));
+    const november = buildReport([t], range("2026-11-01", "2026-11-30"), at(NOW));
+    const december = buildReport([t], range("2026-12-01", "2026-12-31"), at(NOW));
+    const both = buildReport([t], range("2026-11-01", "2026-12-31"), at(NOW));
+    expect(november.totalCents).toBe(50000);
+    expect(december.totalCents).toBe(0);
+    expect(both.totalCents).toBe(50000);
+    expect(formatReport(december).slice(2)).toEqual([
+      "1:00:00  $0.00  P",
+      "└─ 1:00:00  $0.00  Redesign ($500.00 flat, counted on 2026-11-30)",
+      "",
+      "1:00:00  $0.00  Total",
+    ]);
+  });
+
+  test("a flat task outside the range isn't in the report at all", () => {
+    const t = billed(task("Redesign", "P", ["2026-11-30 09:00", "2026-11-30 10:00"]), flat(50000));
+    expect(buildReport([t], range("2026-12-01"), at(NOW))).toMatchObject({ totalCents: undefined, projects: [] });
+  });
+
+  test("a line's amount is its own time at its rate, and totals add up the lines", () => {
+    // 10 minutes at $0.10/hr is 1.67 cents, so 2 cents a line. 30 minutes on one line is 5 cents.
+    const tasks = [9, 10, 11].map((h) => billed(task("Tiny", "P", [`2026-12-10 ${h}:00`, `2026-12-10 ${h}:10`]), hourly(10)));
+    const build = (combined: boolean) => buildReport(tasks, range("2026-12-10"), at(NOW), combined);
+    expect(build(false).projects[0]!.rows.map((r) => r.cents)).toEqual([2, 2, 2]);
+    expect(build(false).totalCents).toBe(6);
+    expect(build(true).projects[0]!.rows).toMatchObject([{ ms: 30 * MIN, cents: 5, tasks: 3, rates: ["$0.10/hr"] }]);
+    expect(build(true).totalCents).toBe(5);
+  });
+
+  test("a combined row lists each different rate", () => {
+    const tasks = [
+      billed(task("Job", "P", ["2026-12-10 09:00", "2026-12-10 10:00"]), hourly(8500)),
+      billed(task("Job", "P", ["2026-12-10 11:00", "2026-12-10 12:00"]), hourly(8500)),
+      billed(task("Job", "P", ["2026-12-10 13:00", "2026-12-10 14:00"]), flat(50000)),
+      task("Job", "P", ["2026-12-10 15:00", "2026-12-10 16:00"]),
+    ];
+    expect(formatReport(buildReport(tasks, range("2026-12-10"), at(NOW), true)).slice(2)).toEqual([
+      "4:00:00  $670.00  P",
+      "└─ 4:00:00  $670.00  Job (4 tasks, $85.00/hr, $500.00 flat)",
+      "",
+      "4:00:00  $670.00  Total",
+    ]);
+  });
+
+  test("the amount column lines up, and only billable lines have an amount", () => {
+    const tasks = [
+      billed(task("Redesign", "Website", ["2026-12-10 08:00", "2026-12-10 20:00"]), flat(150000)),
+      billed(task("Login", "Website", ["2026-12-10 09:00", "2026-12-10 10:30"]), hourly(8500)),
+      task("Meeting", "Website", ["2026-12-10 11:00", "2026-12-10 11:45"]),
+      task("Invoices", "Admin", ["2026-12-10 12:00", "2026-12-10 12:10"]),
+    ];
+    expect(formatReport(buildReport(tasks, range("2026-12-10"), at(NOW))).slice(2)).toEqual([
+      "14:15:00  $1,627.50  Website",
+      "├─ 12:00:00  $1,500.00  Redesign ($1,500.00 flat)",
+      "├─  1:30:00    $127.50  Login ($85.00/hr)",
+      "└─  0:45:00             Meeting",
+      "",
+      "0:10:00  Admin",
+      "└─ 0:10:00  Invoices",
+      "",
+      "14:25:00  $1,627.50  Total",
+    ]);
+  });
+
+  test("a report with no rates has no amounts", () => {
+    const r = buildReport([task("A", "P", ["2026-12-10 09:00", "2026-12-10 10:00"])], range("2026-12-10"), at(NOW));
+    expect(r.totalCents).toBeUndefined();
+    expect(formatReport(r).join("\n")).not.toContain("$");
+  });
+});
+
 describe("formatReport", () => {
   test("the date range, projects with their tasks, and the total", () => {
     const tasks = [
@@ -194,36 +299,36 @@ describe("formatReport", () => {
       task("Invoices", "Admin", ["2026-12-10 08:00", "2026-12-10 08:05"]),
     ];
     const lines = (combined: boolean) => formatReport(buildReport(tasks, range("2026-12-09", "2026-12-11"), at(NOW), combined));
-    const rest = ["", "0:05  Admin", "└─ 0:05  Invoices", "", "11:35  Total"];
+    const rest = ["", "0:05:00  Admin", "└─ 0:05:00  Invoices", "", "11:35:00  Total"];
     expect(lines(false)).toEqual([
       "Report: 2026-12-09 to 2026-12-11",
       "",
-      "11:30  Website",
-      "├─ 10:30  Login (started 2026-12-09 9:00 AM)",
-      "└─  1:00  Login (started 2026-12-11 11:00 AM, running)",
+      "11:30:00  Website",
+      "├─ 10:30:00  Login (started 2026-12-09 9:00 AM)",
+      "└─  1:00:00  Login (started 2026-12-11 11:00 AM, running)",
       ...rest,
     ]);
     expect(lines(true)).toEqual([
       "Report: 2026-12-09 to 2026-12-11",
       "",
-      "11:30  Website",
-      "└─ 11:30  Login (2 tasks, running)",
+      "11:30:00  Website",
+      "└─ 11:30:00  Login (2 tasks, running)",
       ...rest,
     ]);
   });
 
-  test("totals are exact: seconds count even though they aren't shown", () => {
+  test("times round to the nearest second, and the lines add up exactly to the totals", () => {
     const tasks = ["A", "B"].map((name) => {
       const t = task(name, "P", ["2026-12-10 09:00", "2026-12-10 09:30"]);
-      const end = new Date(at("2026-12-10 09:30").getTime() + 40_000).toISOString();
+      const end = new Date(at("2026-12-10 09:30").getTime() + 40_500).toISOString();
       return { ...t, sessions: [{ ...t.sessions[0]!, end }] };
     });
     expect(formatReport(buildReport(tasks, range("2026-12-10"), at(NOW))).slice(2)).toEqual([
-      "1:01  P",
-      "├─ 0:30  A",
-      "└─ 0:30  B",
+      "1:01:22  P",
+      "├─ 0:30:41  A",
+      "└─ 0:30:41  B",
       "",
-      "1:01  Total",
+      "1:01:22  Total",
     ]);
   });
 

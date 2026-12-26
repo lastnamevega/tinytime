@@ -1,5 +1,6 @@
 // Shared pieces of the interactive commands: menus, output, and saving changes.
 
+import { amountCents, formatMoney, formatRate, parseRate, RATE_HINT, type Rate } from "./billing";
 import { formatElapsed } from "./cli";
 import { dataLocation } from "./config";
 import { appendTasks, loadTasks } from "./store";
@@ -34,8 +35,13 @@ export async function commit(change: (tasks: Task[], now: Date) => Task[]): Prom
 
 export function describe(t: Task, now: Date): string {
   const prefix = t.deleted ? "Deleted:" : isRunning(t) ? "▶" : t.status === "done" ? "✔ Done:" : "Paused:";
-  return `${prefix} ${t.name} · ${t.project} · ${formatElapsed(elapsedMs(t, now))}`;
+  const ms = elapsedMs(t, now);
+  return `${prefix} ${t.name} · ${t.project} · ${formatElapsed(ms)}${t.rate ? ` · ${describeAmount(t.rate, ms)}` : ""}`;
 }
+
+/** "$127.50 ($85.00/hr)", or just "$500.00 flat", where the amount is the rate. */
+const describeAmount = (rate: Rate, ms: number) =>
+  rate.type === "flat" ? formatRate(rate) : `${formatMoney(amountCents(rate, ms))} (${formatRate(rate)})`;
 
 export function taskOptions(tasks: Task[]) {
   const now = new Date();
@@ -113,4 +119,17 @@ export async function chooseProject(menu: Menu, projects: string[], current?: st
     if (choice !== "new") return projects[Number(choice)]!;
   }
   return menu.text("Project name", "Project");
+}
+
+/** Asks for a billable rate, with `current` prefilled. Left empty, the task has none. */
+export async function askRate(menu: Menu, current?: Rate): Promise<Rate | undefined> {
+  const problem = (v: string) => {
+    const rate = v.trim() ? parseRate(v) : undefined;
+    return typeof rate === "string" ? rate : undefined;
+  };
+  const typed = await menu.input(`Billable rate (${RATE_HINT}, or empty for none)`, problem, {
+    initialValue: current && formatRate(current),
+    placeholder: "none",
+  });
+  return typed ? (parseRate(typed) as Rate) : undefined; // checked above
 }

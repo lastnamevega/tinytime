@@ -84,9 +84,19 @@ const seed = (...tasks: Task[]) =>
   Bun.write(path.join(dataDir, "other-computer.jsonl"), tasks.map((t) => JSON.stringify(t) + "\n").join(""));
 const saved = async () => (await loadTasks(dataDir)).tasks;
 
-function run(args: string[], runEnv: Env = env()) {
+function runExact(args: string[], runEnv: Env = env()) {
   const r = Bun.spawnSync([...TT, ...args], { env: runEnv, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
+}
+/**
+ * Drops the seconds of durations: these tests run on a real clock, so they can
+ * be a second off. The format is tested in cli.test.ts and report.test.ts, and
+ * end to end by "durations show seconds" below.
+ */
+const noSeconds = (s: string) => s.replace(/\b(\d+:\d\d):\d\d\b/g, "$1");
+function run(args: string[], runEnv: Env = env()) {
+  const r = runExact(args, runEnv);
+  return { ...r, out: noSeconds(r.out) };
 }
 
 describe("non-interactive commands", () => {
@@ -175,6 +185,18 @@ describe("tracking without menus", () => {
     expect(task!.status).toBe("done");
     expect(task!.sessions).toHaveLength(3);
     expect(task!.sessions.every((s) => s.end !== null)).toBe(true);
+  }, 30_000);
+
+  test("durations show seconds, and the amount matches them; the prompt shows only minutes", async () => {
+    const day = (m: number, s = 0) => new Date(Date.UTC(2026, 0, 5, 12, m, s)).toISOString();
+    const rate = { type: "hourly", cents: 8500 } as const;
+    await seed(seedTask("Login", "Website", 0, { rate, sessions: [{ start: day(0), end: day(90, 40) }], updatedAt: day(91) }));
+    expect(runExact(["report", "--from", "2026-01-05", "--to", "2026-01-05"]).out).toBe(
+      "Report: 2026-01-05 to 2026-01-05\n\n1:30:40  $128.44  Website\n└─ 1:30:40  $128.44  Login ($85.00/hr)\n\n1:30:40  $128.44  Total\n",
+    );
+    expect(runExact(["resume"]).out).toBe("▶ Login · Website · 1:30:40 · $128.44 ($85.00/hr)\n");
+    expect(runExact(["status"]).out).toMatch(/^▶ Login · Website · 1:30:\d\d · \$128\.\d\d \(\$85\.00\/hr\)\n/);
+    expect(runExact(["prompt"]).out).toBe("▶ Login 1:30");
   }, 30_000);
 
   test("stop with two timers running finishes the newest and pauses the other", async () => {
@@ -358,7 +380,7 @@ async function drive(
   }
   const code = await proc.exited;
   proc.terminal!.close();
-  return { code, screen: strip(screen), after: strip(screen).slice(cursor) };
+  return { code, screen: noSeconds(strip(screen)), after: noSeconds(strip(screen).slice(cursor)) };
 }
 
 describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
@@ -381,12 +403,46 @@ describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
         { waitFor: "Écrire tests", send: KEY.enter },
         { waitFor: "Project name", send: "Website" },
         { waitFor: "Website", send: KEY.enter },
+        { waitFor: "Billable rate", send: KEY.enter },
       ],
       ["start"],
     );
     expect(r.code).toBe(0);
     expect(r.after).toContain("▶ Écrire tests · Website · 0:00");
-    expect(await saved()).toMatchObject([{ name: "Écrire tests", project: "Website", sessions: [{ end: null }] }]);
+    const [task] = await saved();
+    expect(task).toMatchObject({ name: "Écrire tests", project: "Website", sessions: [{ end: null }] });
+    expect(task).not.toHaveProperty("rate");
+  }, 20_000);
+
+  test("new task with a rate: a bare number is rejected until fixed, and status shows the amount", async () => {
+    const r = await drive(
+      [
+        { waitFor: "Task name", send: "Login" },
+        { waitFor: "Login", send: KEY.enter },
+        { waitFor: "Project name", send: "Website" },
+        { waitFor: "Website", send: KEY.enter },
+        { waitFor: "Billable rate", send: "85" },
+        { waitFor: "85", send: KEY.enter },
+        { waitFor: "needs to say", send: "/hr" },
+        { waitFor: "/hr", send: KEY.enter },
+      ],
+      ["start"],
+    );
+    expect(r.code).toBe(0);
+    expect(r.after).toContain("▶ Login · Website · 0:00 · $0.00 ($85.00/hr)");
+    expect(await saved()).toMatchObject([{ name: "Login", rate: { type: "hourly", cents: 8500 } }]);
+    expect(run(["prompt"]).out).toBe("▶ Login 0:00"); // no money in the shell prompt
+  }, 20_000);
+
+  test("a clone keeps the rate, which its hint shows", async () => {
+    await seed(seedTask("Redesign", "Website", 2, { status: "done", rate: { type: "flat", cents: 50000 } }));
+    const r = await drive([{ waitFor: "(Website · $500.00 flat)", send: KEY.enter }], ["start"]);
+    expect(r.code).toBe(0);
+    expect(r.after).toContain("▶ Redesign · Website · 0:00 · $500.00 flat");
+    expect((await saved()).map((t) => t.rate)).toEqual([
+      { type: "flat", cents: 50000 },
+      { type: "flat", cents: 50000 },
+    ]);
   }, 20_000);
 
   test("clone a recent task, which pauses the running one", async () => {
@@ -420,6 +476,7 @@ describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
         { waitFor: "Task name", send: "C" },
         { waitFor: "C", send: KEY.enter },
         { waitFor: "● Website", send: KEY.enter },
+        { waitFor: "Billable rate", send: KEY.enter },
       ],
       ["start"],
     );
@@ -530,7 +587,7 @@ describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
           { waitFor: "Rename", send: KEY.enter },
           { waitFor: "Task name", send: CLEAR + "Café review v2" },
           { waitFor: "v2", send: KEY.enter },
-          { waitFor: "Save changes", send: KEY.up + KEY.up },
+          { waitFor: "Save changes", send: KEY.up.repeat(3) },
           { waitFor: "● Change times", send: KEY.enter },
           { waitFor: "Which session?", send: KEY.enter },
           { waitFor: "Change start", send: KEY.down },
@@ -552,13 +609,48 @@ describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
       expect(formatDateTime(new Date(saved.sessions[0]!.end!))).toBe(local(start, 30));
     }, 30_000);
 
+    test("add, change, and remove a rate", async () => {
+      const t = seedTask("Login", "Website", 2);
+      await seed(t);
+      const open = [
+        { waitFor: "Edit which task?", send: KEY.enter },
+        { waitFor: "Rename", send: KEY.down.repeat(4) },
+        { waitFor: "● Change billable rate", send: KEY.enter },
+      ];
+      const added = await drive(
+        [...open, { waitFor: "Billable rate", send: "85/hr" }, { waitFor: "85/hr", send: KEY.enter }, { waitFor: "● Save changes", send: KEY.enter }],
+        ["edit"],
+      );
+      expect(added.code).toBe(0);
+      expect(added.after).toContain("Saved. Paused: Login · Website · 1:00 · $85.00 ($85.00/hr)");
+      expect(run(["status"]).out).toContain("No timer is running");
+      expect(run(["resume"]).out).toContain("▶ Login · Website · 1:00 · $85.00 ($85.00/hr)");
+      expect(run(["status"]).out).toMatch(/^▶ Login · Website · 1:00 · \$85\.\d\d \(\$85\.00\/hr\)\n  since /);
+
+      const changed = await drive(
+        [...open, { waitFor: "$85.00/hr", send: CLEAR + "500 flat" }, { waitFor: "500 flat", send: KEY.enter }, { waitFor: "● Save changes", send: KEY.enter }],
+        ["edit"],
+      );
+      expect(changed.code).toBe(0);
+      expect(changed.after).toContain("· $500.00 flat");
+      expect((await saved())[0]!.rate).toEqual({ type: "flat", cents: 50000 });
+
+      const removed = await drive(
+        [...open, { waitFor: "$500.00 flat", send: CLEAR }, { waitFor: "none", send: KEY.enter }, { waitFor: "● Save changes", send: KEY.enter }],
+        ["edit"],
+      );
+      expect(removed.code).toBe(0);
+      expect(removed.after).toMatch(/Saved\. ▶ Login · Website · 1:00\r?\n/);
+      expect((await saved())[0]).not.toHaveProperty("rate");
+    }, 30_000);
+
     test("delete a task after confirming", async () => {
       await seed(seedTask("Keep", "Admin", 1), seedTask("Mistake", "Admin", 2));
       const r = await drive(
         [
           { waitFor: "Edit which task?", send: "Mistake" },
           { waitFor: "Mistake", send: KEY.enter },
-          { waitFor: "Delete this task", send: KEY.down.repeat(4) },
+          { waitFor: "Delete this task", send: KEY.down.repeat(5) },
           { waitFor: "● Delete this task", send: KEY.enter },
           { waitFor: "Delete \"Mistake\"", send: KEY.left },
           { waitFor: "● Yes", send: KEY.enter },

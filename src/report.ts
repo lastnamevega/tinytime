@@ -1,6 +1,8 @@
-// tt report: time per task and per project for a range of local dates.
+// tt report: time and billable amounts per task and per project for a range of
+// local dates.
 
-import { formatElapsed, type ReportOptions } from "./cli";
+import { amountCents, formatMoney, formatRate } from "./billing";
+import { formatElapsed, roundToSecond, type ReportOptions } from "./cli";
 import type { Task } from "./tasks";
 import { DATE_FORMAT_HINT, formatDate, formatDateTime, nextDay, parseLocalDate, startOfDay } from "./time";
 import { Exit, openMenu, print } from "./ui";
@@ -19,17 +21,23 @@ export interface ReportRow {
   running: boolean;
   /** When the task's first session started, which may be before the range. */
   started: Date;
+  /** The billable amount. Left out if none of the row's tasks has a rate. */
+  cents?: number;
+  /** The different rates of the row's tasks, as shown. */
+  rates?: string[];
 }
 
 export interface ReportProject {
   project: string;
   ms: number;
+  cents?: number;
   rows: ReportRow[];
 }
 
 export interface Report {
   range: DateRange;
   totalMs: number;
+  totalCents?: number;
   /** Most time first, and so are the rows in each project. */
   projects: ReportProject[];
 }
@@ -84,11 +92,23 @@ export function resolveRange({ from, to }: ReportOptions, tasks: Task[], now: Da
   return { from: first, to: last };
 }
 
-/** Each task gets its own row, unless `combined` adds up those with the same name and project. */
+/**
+ * Each task gets its own row, unless `combined` adds up those with the same name and project.
+ *
+ * Each session's time inside the range is rounded to the nearest second, so
+ * rows add up exactly to their project and the projects to the total.
+ *
+ * An hourly rate bills the time inside the range. In a combined row, the time
+ * at each rate is added up before it's priced, so the row's amount is its time
+ * at its rate. A flat rate counts once, in the range with the day the task
+ * started, so reports for back-to-back periods never bill it twice. Projects
+ * and the total add up their rows' amounts.
+ */
 export function buildReport(tasks: Task[], range: DateRange, now: Date, combined = false): Report {
   const rangeStart = range.from.getTime();
   const rangeEnd = nextDay(range.to).getTime();
   const projects = new Map<string, Map<string, ReportRow>>();
+  const billing = new Map<string, { flatCents: number; hourlyMs: Map<number, number> }>();
 
   for (const task of tasks) {
     let ms = 0;
@@ -102,7 +122,7 @@ export function buildReport(tasks: Task[], range: DateRange, now: Date, combined
       if (start >= rangeEnd || (end <= rangeStart && start < rangeStart)) continue;
       included = true;
       running ||= s.end === null;
-      ms += Math.min(end, rangeEnd) - Math.max(start, rangeStart);
+      ms += roundToSecond(Math.min(end, rangeEnd) - Math.max(start, rangeStart));
     }
     if (!included) continue;
 
@@ -111,49 +131,66 @@ export function buildReport(tasks: Task[], range: DateRange, now: Date, combined
     const key = combined ? task.name : task.id;
     const started = Math.min(...task.sessions.map((s) => Date.parse(s.start)));
     const row = rows.get(key);
+    const flatElsewhere = task.rate?.type === "flat" && started < rangeStart;
+    const rate = task.rate && formatRate(task.rate) + (flatElsewhere ? `, counted on ${formatDate(new Date(started))}` : "");
+    const billingKey = JSON.stringify([task.project, key]);
+    const billed = billing.get(billingKey) ?? { flatCents: 0, hourlyMs: new Map<number, number>() };
+    billing.set(billingKey, billed);
+    if (task.rate?.type === "hourly") billed.hourlyMs.set(task.rate.cents, (billed.hourlyMs.get(task.rate.cents) ?? 0) + ms);
+    else if (task.rate && !flatElsewhere) billed.flatCents += task.rate.cents;
+    const hourlyCents = [...billed.hourlyMs].reduce((total, [cents, t]) => total + amountCents({ type: "hourly", cents }, t), 0);
     rows.set(key, {
       name: task.name,
       ms: (row?.ms ?? 0) + ms,
       tasks: (row?.tasks ?? 0) + 1,
       running: running || (row?.running ?? false),
       started: new Date(Math.min(started, row?.started.getTime() ?? started)),
+      cents: task.rate ? billed.flatCents + hourlyCents : row?.cents,
+      rates: rate ? [...new Set([...(row?.rates ?? []), rate])] : row?.rates,
     });
   }
 
   const sum = (items: { ms: number }[]) => items.reduce((total, i) => total + i.ms, 0);
+  const sumCents = (items: { cents?: number }[]) =>
+    items.some((i) => i.cents !== undefined) ? items.reduce((total, i) => total + (i.cents ?? 0), 0) : undefined;
   const result = [...projects].map(([project, byKey]) => {
     const rows = [...byKey.values()].sort(
       (a, b) => b.ms - a.ms || a.name.localeCompare(b.name) || a.started.getTime() - b.started.getTime(),
     );
-    return { project, ms: sum(rows), rows };
+    return { project, ms: sum(rows), cents: sumCents(rows), rows };
   });
   result.sort((a, b) => b.ms - a.ms || a.project.localeCompare(b.project));
-  return { range, totalMs: sum(result), projects: result };
+  return { range, totalMs: sum(result), totalCents: sumCents(result), projects: result };
 }
 
 /**
  * A tree: each project's time, with the task times that add up to it branching
- * off below. Times come before names, so long names don't break the columns.
+ * off below. Times and amounts come before names, so long names don't break
+ * the columns. Without any rates, there is no amount column.
  */
-export function formatReport({ range, totalMs, projects }: Report): string[] {
+export function formatReport({ range, totalMs, totalCents, projects }: Report): string[] {
   const heading = `Report: ${formatDate(range.from)} to ${formatDate(range.to)}`;
   if (!projects.length) return [heading, "", "No time was tracked."];
   return [
     heading,
     "",
-    ...projects.flatMap((p) => [`${formatElapsed(p.ms)}  ${p.project}`, ...p.rows.map((r, i) => formatRow(r, i, p.rows)), ""]),
-    `${formatElapsed(totalMs)}  Total`,
+    ...projects.flatMap((p) => [`${formatElapsed(p.ms)}  ${amount(p.cents)}${p.project}`, ...p.rows.map((r, i) => formatRow(r, i, p.rows)), ""]),
+    `${formatElapsed(totalMs)}  ${amount(totalCents)}Total`,
   ];
 }
+
+const amount = (cents?: number) => (cents === undefined ? "" : `${formatMoney(cents)}  `);
 
 function formatRow(r: ReportRow, i: number, rows: ReportRow[]): string {
   const branch = i === rows.length - 1 ? "└─" : "├─";
   const width = formatElapsed(rows[0]!.ms).length; // the first row has the most time
+  const amountWidth = Math.max(...rows.map((o) => amount(o.cents).length));
   const notes = [
     r.tasks > 1 ? `${r.tasks} tasks` : "",
     // Tells tasks with the same name apart.
     rows.some((o) => o !== r && o.name === r.name) ? `started ${formatDateTime(r.started)}` : "",
     r.running ? "running" : "",
+    ...(r.rates ?? []),
   ].filter(Boolean);
-  return `${branch} ${formatElapsed(r.ms).padStart(width)}  ${r.name}${notes.length ? ` (${notes.join(", ")})` : ""}`;
+  return `${branch} ${formatElapsed(r.ms).padStart(width)}  ${amount(r.cents).padStart(amountWidth)}${r.name}${notes.length ? ` (${notes.join(", ")})` : ""}`;
 }
