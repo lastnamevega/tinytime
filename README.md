@@ -185,11 +185,28 @@ In bash, `PS1=${PS1//'$(__tt_prompt)'/}` does the same; in fish, `functions -e f
 
 With a prompt tool such as Starship or Oh My Posh, call `tt prompt` from one of its custom segments instead.
 
+## Web app
+
+`bun run web` serves TinyTime in the browser at <http://127.0.0.1:4321> (`--port N` or `PORT` to change it). It does everything `tt` does, on the same settings and data, so the two can be used side by side:
+
+| Tab | `tt` commands |
+|---|---|
+| Track | `status`, `start`, `pause`, `resume`, `stop`, with `--at` and `--ago` |
+| Edit | `edit`: rename, change the project, billable rate, status, or sessions, or delete a task. Nothing is saved until "Save changes". |
+| Report | `report`, with the first and last day and "combined" |
+| Setup | `setup`. Before setup, Track, Edit, and Report show it first, like `tt`'s first run. |
+| Prompt | `prompt`, and the `init` code for each shell |
+| Doctor | `doctor` and `bench`, for the computer the server runs on |
+| Help | `version` and `help` |
+
+The server reads and writes with `tt`'s own code, so the rules, output, and messages are the same. It listens only on this computer and only accepts requests from its own page. Times are read in the server's time zone, like `tt` reads them in the terminal's; if the browser's zone is different, the page says so. `TT_CONFIG_DIR` and `TT_DATA_DIR` work as they do for `tt`.
+
 ## Develop
 
 ```sh
 bun install
 bun run dev            # run from source (same as: bun src/index.ts)
+bun run web            # the web app (same as: bun src/web/server.ts)
 bun run test           # unit + end-to-end tests
 bun run typecheck
 ```
@@ -209,13 +226,15 @@ TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
 
 | Path | Contents |
 |---|---|
-| `src/index.ts` | Entry point, `prompt`, `doctor`, and `bench` |
+| `src/index.ts` | Entry point and `prompt` |
+| `src/diagnostics.ts` | `doctor` and `bench` |
 | `src/commands.ts` | The tracking commands and their menus, `--at` and `--ago`, and first-run setup |
 | `src/setup.ts` | `tt setup`: the synced folder, the computer name, and copying old data |
 | `src/config.ts` | The local settings file, and where the data is |
 | `src/prompt.ts` | `tt prompt` |
 | `src/shells.ts` | `tt init`: the prompt setup for fish, bash, and PowerShell |
 | `src/edit.ts` | `tt edit` and its menus |
+| `src/editing.ts` | The pure parts of `tt edit` (task lists, reading typed times), shared with the web app |
 | `src/report.ts` | `tt report`: its form, date ranges, totals, and output |
 | `src/ui.ts` | Shared menu wrapper, output, and saving |
 | `src/time.ts` | Showing and parsing local times, dates, and durations |
@@ -223,6 +242,7 @@ TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
 | `src/tasks.ts` | Task model: merging, time calculations, and timer rules (pure functions) |
 | `src/store.ts` | Reading and appending the JSONL files |
 | `src/cli.ts` | Argument parsing and small pure helpers (no heavy imports) |
+| `src/web/` | The web app: `server.ts` (Bun.serve), `routes.ts` and `api.ts` (the JSON API), and the page (`index.html`, `app.ts`, `style.css`) |
 | `scripts/build.ts` | `bun build --compile` wrapper for all targets |
 | `test/` | Unit tests and end-to-end tests (PTY-driven menu tests on Linux/macOS) |
 | `.github/workflows/compat.yml` | CI on Linux, macOS and Windows (see PLAN.md, Phase 2) |

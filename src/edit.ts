@@ -6,21 +6,20 @@
 
 import { formatRate } from "./billing";
 import { formatElapsed } from "./cli";
+import { editKey, pickOptions, plural, resolveTime, statusText, timeProblem } from "./editing";
 import {
-  byRecency,
   deleteTask,
   editTask,
   elapsedMs,
   isRunning,
   overlappingTasks,
   recentProjects,
-  sessionProblem,
   withStatus,
   type Session,
   type Task,
 } from "./tasks";
-import { formatDate, formatDateTime, formatSession, parseLocalTime, TIME_FORMAT_HINT } from "./time";
-import { askRate, chooseProject, describe, Exit, openMenu, save, type Menu, type Option } from "./ui";
+import { formatDateTime, formatSession, TIME_FORMAT_HINT } from "./time";
+import { askRate, chooseProject, describe, Exit, openMenu, save, type Menu } from "./ui";
 
 export async function edit(tasks: Task[]) {
   if (!tasks.length) throw new Exit("there are no tasks to edit", 1);
@@ -31,7 +30,7 @@ export async function edit(tasks: Task[]) {
   let next: string | undefined;
 
   for (;;) {
-    const changed = key(draft) !== key(original);
+    const changed = editKey(draft) !== editKey(original);
     const action = await menu.select(
       `${draft.name} · ${draft.project} · ${statusText(draft)} · ${formatElapsed(elapsedMs(draft, new Date()))}`,
       [
@@ -75,11 +74,11 @@ export async function edit(tasks: Task[]) {
       case "quit":
         return menu.close(["Nothing was changed."]);
     }
-    if (key(draft) === key(original)) next = undefined;
+    if (editKey(draft) === editKey(original)) next = undefined;
   }
 }
 
-async function saveDraft(draft: Task): Promise<string[]> {
+export async function saveDraft(draft: Task): Promise<string[]> {
   let others: Task[] = [];
   const { changed, now } = await save((current, now) => {
     const saved = editTask(current, draft, now);
@@ -170,40 +169,10 @@ async function askTime(
   others: Session[],
 ): Promise<string> {
   const shown = current === null ? undefined : formatDateTime(new Date(current));
-  const resolve = (input: string): string | { error: string } => {
-    if (current !== null && input.trim() === shown) return current;
-    const parsed = parseLocalTime(input, day);
-    return typeof parsed === "string" ? { error: parsed } : parsed.toISOString();
-  };
-  const check = (input: string) => {
-    const iso = resolve(input);
-    if (typeof iso !== "string") return iso.error;
-    const problem = sessionProblem(toSession(iso), others, new Date());
-    const sameDayOnly = !input.includes("-"); // it parsed, so a dash means a date
-    if (problem === "A session can't end before it starts" && sameDayOnly) {
-      return `${problem}. For a later day, type the date too (${formatDate(day)} is assumed).`;
-    }
-    return problem;
-  };
+  const check = (input: string) => timeProblem(input, current, day, toSession, others);
   const typed = await menu.input(`${label} (${TIME_FORMAT_HINT})`, check, { initialValue: shown, placeholder: TIME_FORMAT_HINT });
   // menu.input only returns once `check` passes, so this is a time.
-  return resolve(typed) as string;
+  return resolveTime(typed, current, day) as string;
 }
 
-function pickOptions(tasks: Task[]): Option[] {
-  const now = new Date();
-  return byRecency(tasks).map((t) => {
-    const last = t.sessions.at(-1);
-    const when = last ? formatDate(new Date(last.start)) : "no sessions";
-    return {
-      value: t.id,
-      label: `${isRunning(t) ? "▶ " : ""}${t.name}`,
-      hint: `${t.project} · ${when} · ${formatElapsed(elapsedMs(t, now))} · ${statusText(t)}`,
-    };
-  });
-}
-
-const statusText = (t: Task) => (isRunning(t) ? "running" : t.status === "done" ? "done" : "paused");
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const key = (t: Task) => JSON.stringify([t.name, t.project, t.rate, t.status, t.sessions]);
-const deleted = (t: Task) => `Deleted: ${t.name} · ${t.project}`;
+export const deleted = (t: Task) => `Deleted: ${t.name} · ${t.project}`;

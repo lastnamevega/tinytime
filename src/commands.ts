@@ -83,11 +83,11 @@ export function effectiveTime({ at, ago }: TrackOptions, now: Date): Date | unde
 }
 
 /** Says when the change took effect, if that wasn't now. */
-const withTime = (lines: string[], at: Date | undefined) =>
+export const withTime = (lines: string[], at: Date | undefined) =>
   at ? [...lines, `  as of ${formatLocal(at, new Date())}`] : lines;
 
 /** Turns a rule broken by --at or --ago into a plain message, before any menu opens. */
-function check(attempt: () => unknown) {
+export function check(attempt: () => unknown) {
   try {
     attempt();
   } catch (err) {
@@ -159,19 +159,21 @@ async function stop(tasks: Task[], at: Date | undefined) {
 }
 
 function status(tasks: Task[]) {
-  const now = new Date();
+  print(statusLines(tasks, new Date()));
+}
+
+/** What `tt status` prints. */
+export function statusLines(tasks: Task[], now: Date): string[] {
   const running = runningTasks(tasks);
   if (!running.length) {
     const n = pausedTasks(tasks).length;
     const hint = n ? ` ${n} paused ${n === 1 ? "task" : "tasks"}: continue with "tt resume".` : "";
-    return print([`No timer is running.${hint}`]);
+    return [`No timer is running.${hint}`];
   }
-  print(
-    running.flatMap((t) => {
-      const session = t.sessions.findLast((s) => s.end === null)!;
-      const thisSession =
-        t.sessions.length > 1 ? ` (${formatElapsed(elapsedMs({ ...t, sessions: [session] }, now))} this session)` : "";
-      return [describe(t, now), `  since ${formatLocal(new Date(session.start), now)}${thisSession}`];
-    }),
-  );
+  return running.flatMap((t) => {
+    const session = t.sessions.findLast((s) => s.end === null)!;
+    const thisSession =
+      t.sessions.length > 1 ? ` (${formatElapsed(elapsedMs({ ...t, sessions: [session] }, now))} this session)` : "";
+    return [describe(t, now), `  since ${formatLocal(new Date(session.start), now)}${thisSession}`];
+  });
 }

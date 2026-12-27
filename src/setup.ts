@@ -131,7 +131,7 @@ export function folderProblem(input: string): string | undefined {
   return undefined;
 }
 
-function checkWritable(dir: string) {
+export function checkWritable(dir: string) {
   const probe = path.join(dir, `.tt-write-test-${process.pid}`);
   try {
     writeFileSync(probe, "");
@@ -141,26 +141,48 @@ function checkWritable(dir: string) {
   }
 }
 
+/** Tasks from before Phase 6 that setup can offer to copy into the synced folder. */
+export interface OldData {
+  /** The old folder. */
+  old: string;
+  /** How many tasks, as "1 task" or "3 tasks". */
+  count: string;
+  n: number;
+}
+
 /**
  * Before Phase 6, tasks were kept in a local folder. If there are any and this
- * computer has nothing in the synced folder yet, offer to copy them there.
- * Copies keep their IDs and times, so they merge as usual. The old folder is
- * left as it is.
+ * computer has nothing in the synced folder yet, setup offers to copy them there.
  */
-async function offerOldData({ dataDir, computer }: Config, menu: Menu | undefined): Promise<string[]> {
+export async function findOldData({ dataDir, computer }: Config): Promise<OldData | undefined> {
   const old = legacyDataDir();
-  if (path.resolve(old) === path.resolve(dataDir) || !logFiles(old).length) return [];
-  if (existsSync(path.join(dataDir, `${computer}.jsonl`))) return [];
+  if (path.resolve(old) === path.resolve(dataDir) || !logFiles(old).length) return undefined;
+  if (existsSync(path.join(dataDir, `${computer}.jsonl`))) return undefined;
   const { tasks } = await loadTasks(old);
-  if (!tasks.length) return [];
-  const count = tasks.length === 1 ? "1 task" : `${tasks.length} tasks`;
-  if (!menu) {
-    const are = tasks.length === 1 ? "is" : "are";
-    return [`${count} from before setup ${are} in ${old}. To copy ${tasks.length === 1 ? "it" : "them"} here, run "tt setup" in a terminal.`];
-  }
-  if (!(await menu.confirm(`Copy the ${count} tracked before setup (in ${old}) to the synced folder?`, true))) {
-    return [`Not copied. The tasks from before setup are still in ${old}.`];
-  }
+  if (!tasks.length) return undefined;
+  return { old, n: tasks.length, count: tasks.length === 1 ? "1 task" : `${tasks.length} tasks` };
+}
+
+export const copyOldDataQuestion = ({ old, count }: OldData) =>
+  `Copy the ${count} tracked before setup (in ${old}) to the synced folder?`;
+
+/** Says where the old tasks are, when there's no menu to ask. */
+export const oldDataNote = ({ old, count, n }: OldData) =>
+  `${count} from before setup ${n === 1 ? "is" : "are"} in ${old}. To copy ${n === 1 ? "it" : "them"} here, run "tt setup" in a terminal.`;
+
+/**
+ * Copies the old tasks, or says they weren't. Copies keep their IDs and times,
+ * so they merge as usual. The old folder is left as it is.
+ */
+export async function copyOldData({ dataDir, computer }: Config, { old, count }: OldData, copy: boolean): Promise<string[]> {
+  if (!copy) return [`Not copied. The tasks from before setup are still in ${old}.`];
   appendTasks(dataDir, (await readRecords(old)).records, `${computer}.jsonl`);
   return [`Copied ${count}. The old folder wasn't changed; once you've checked "tt report", you can delete ${old}.`];
+}
+
+async function offerOldData(config: Config, menu: Menu | undefined): Promise<string[]> {
+  const found = await findOldData(config);
+  if (!found) return [];
+  if (!menu) return [oldDataNote(found)];
+  return copyOldData(config, found, await menu.confirm(copyOldDataQuestion(found), true));
 }

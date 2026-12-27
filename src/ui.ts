@@ -3,6 +3,7 @@
 import { amountCents, formatMoney, formatRate, parseRate, RATE_HINT, type Rate } from "./billing";
 import { formatElapsed } from "./cli";
 import { dataLocation } from "./config";
+import { taskOption, type Option } from "./editing";
 import { appendTasks, loadTasks } from "./store";
 import { elapsedMs, isRunning, type Task } from "./tasks";
 
@@ -45,14 +46,14 @@ const describeAmount = (rate: Rate, ms: number) =>
 
 export function taskOptions(tasks: Task[]) {
   const now = new Date();
-  return tasks.map((t) => ({ value: t.id, label: t.name, hint: `${t.project} · ${formatElapsed(elapsedMs(t, now))}` }));
+  return tasks.map((t) => taskOption(t, now));
 }
 
 export function print(lines: string[]) {
   process.stdout.write(lines.join("\n") + "\n");
 }
 
-export type Option = { value: string; label: string; hint?: string };
+export type { Option };
 export type Menu = Awaited<ReturnType<typeof openMenu>>;
 
 /**

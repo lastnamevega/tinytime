@@ -30,7 +30,7 @@ export interface Task {
 
 const isTime = (v: unknown): v is string => typeof v === "string" && !Number.isNaN(Date.parse(v));
 
-function isTask(v: any): v is Task {
+export function isTask(v: any): v is Task {
   return (
     typeof v === "object" &&
     v !== null &&

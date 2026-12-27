@@ -1,0 +1,243 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fafafa;
+  --fg: #1d1d1f;
+  --muted: #6b6b70;
+  --line: #d8d8dc;
+  --panel: #ffffff;
+  --accent: #2563eb;
+  --error: #c0262d;
+  --warn: #9a6700;
+  --ok: #1a7f37;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  font-size: 15px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161618;
+    --fg: #ececef;
+    --muted: #9a9aa2;
+    --line: #34343a;
+    --panel: #1f1f23;
+    --accent: #6ea0ff;
+    --error: #ff6b70;
+    --warn: #e3b341;
+    --ok: #4ac26b;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0 auto;
+  max-width: 880px;
+  padding: 16px;
+  background: var(--bg);
+  color: var(--fg);
+}
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+h1 {
+  font-size: 1.4rem;
+  margin: 0;
+}
+h2 {
+  font-size: 1.05rem;
+  margin: 0 0 10px;
+}
+#prompt {
+  color: var(--muted);
+}
+#prompt.running {
+  color: var(--ok);
+}
+nav {
+  display: flex;
+  gap: 4px;
+  margin: 14px 0;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+nav button {
+  border: none;
+  background: none;
+  padding: 8px 12px;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+nav button.active {
+  color: var(--fg);
+  border-bottom-color: var(--accent);
+}
+section.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+pre,
+code,
+.mono {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.9rem;
+}
+pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+label {
+  display: block;
+  margin: 10px 0 4px;
+  font-weight: 500;
+}
+.hint {
+  color: var(--muted);
+  font-weight: normal;
+  font-size: 0.88rem;
+}
+input[type="text"],
+input[type="number"],
+select {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+input.small {
+  width: 12em;
+}
+button {
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 14px;
+}
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+  max-height: 24em;
+  overflow-y: auto;
+}
+.choice {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+  border: 1px solid transparent;
+  background: none;
+  width: 100%;
+}
+.choice:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.choice.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.choice .hint {
+  margin-left: auto;
+  text-align: right;
+}
+.error {
+  color: var(--error);
+}
+.warn {
+  color: var(--warn);
+}
+.banner {
+  padding: 8px 12px;
+  border-radius: 6px;
+  margin-bottom: 10px;
+  border: 1px solid currentColor;
+}
+#output:empty {
+  display: none;
+}
+#output {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--ok);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+#output.failed {
+  border-left-color: var(--error);
+}
+#output .close {
+  float: right;
+  border: none;
+  background: none;
+  padding: 0 4px;
+  color: var(--muted);
+}
+.field-error {
+  color: var(--error);
+  font-size: 0.88rem;
+  margin-top: 4px;
+}
+dialog {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg);
+  max-width: 480px;
+}
+dialog menu {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 0;
+}
+table.kv td {
+  padding: 2px 12px 2px 0;
+  vertical-align: top;
+}
+@media (max-width: 600px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
