@@ -4,6 +4,7 @@
 // The PTY menu tests need Bun.Terminal, which is POSIX-only, so they are
 // skipped on Windows; the manual test plan (TESTING.md) covers Windows menus.
 
+import "./isolate";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -21,35 +22,35 @@ const TT: string[] = process.env.TT_BIN
 // while Defender scans it. Pay that here, not in whichever test runs first.
 beforeAll(() => void Bun.spawnSync([...TT, "--version"], { stdout: "ignore", stderr: "ignore" }), 60_000);
 
-// Every test gets its own data and config folders, so the real ones are never
-// touched.
+// Every test gets its own home, data and config folders, and runs tt in its
+// own working folder, so the real ones are never touched. (Run from source, tt
+// would load a .env in the working folder, even for variables removed here.)
 let tmp: string;
 let dataDir: string;
 let configDir: string;
+const children: Bun.Subprocess[] = [];
 beforeEach(() => {
   tmp = mkdtempSync(path.join(os.tmpdir(), "tt-exe-"));
   dataDir = path.join(tmp, "data");
   configDir = path.join(tmp, "config");
 });
-afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+afterEach(async () => {
+  // A failed or timed-out test doesn't get to stop what it started.
+  const started = children.splice(0);
+  for (const child of started) child.kill("SIGKILL");
+  await Promise.all(started.map((child) => child.exited));
+  rmSync(tmp, { recursive: true, force: true });
+});
 type Env = Record<string, string | undefined>;
-// bun test runs in UTC without setting TZ, so pass its zone on, or tt would
-// use the system's and times typed in the tests would be read differently.
+// Pass this process's zone on (isolate.ts sets UTC), or times typed in the
+// tests would be read differently.
 const env = (): Env => ({
   ...process.env,
   TT_DATA_DIR: dataDir,
   TT_CONFIG_DIR: configDir,
   TZ: Intl.DateTimeFormat().resolvedOptions().timeZone,
-});
-/**
- * For setup: no TT_DATA_DIR, and a fake home, so the folder used before
- * Phase 6 (which setup offers to copy) is a temporary one too.
- */
-const home = () => path.join(tmp, "home");
-const setupEnv = (config = configDir): Env => ({
-  ...env(),
-  TT_DATA_DIR: undefined,
-  TT_CONFIG_DIR: config,
+  // The menus draw other symbols for TERM=linux, and can't be driven with dumb.
+  TERM: "xterm-256color",
   HOME: home(),
   USERPROFILE: home(),
   LOCALAPPDATA: path.join(home(), "AppData", "Local"),
@@ -57,6 +58,12 @@ const setupEnv = (config = configDir): Env => ({
   XDG_DATA_HOME: path.join(home(), ".local", "share"),
   XDG_CONFIG_HOME: path.join(home(), ".config"),
 });
+const home = () => path.join(tmp, "home");
+/**
+ * For setup: no TT_DATA_DIR. The fake home makes the folder used before
+ * Phase 6 (which setup offers to copy) a temporary one too.
+ */
+const setupEnv = (config = configDir): Env => ({ ...env(), TT_DATA_DIR: undefined, TT_CONFIG_DIR: config });
 /** Where tt kept its data before Phase 6, under the fake home. */
 const legacyDir = () =>
   process.platform === "win32"
@@ -85,7 +92,7 @@ const seed = (...tasks: Task[]) =>
 const saved = async () => (await loadTasks(dataDir)).tasks;
 
 function runExact(args: string[], runEnv: Env = env()) {
-  const r = Bun.spawnSync([...TT, ...args], { env: runEnv, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const r = Bun.spawnSync([...TT, ...args], { cwd: tmp, env: runEnv, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
 }
 /**
@@ -168,7 +175,8 @@ describe("non-interactive commands", () => {
 describe("web", () => {
   /** Starts `tt web` on a free port and waits for the address it prints. */
   async function startWeb() {
-    const proc = Bun.spawn([...TT, "web", "--port", "0"], { env: env(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawn([...TT, "web", "--port", "0"], { cwd: tmp, env: env(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    children.push(proc);
     const reader = proc.stdout.getReader();
     let out = "";
     while (!/http:\/\/\S+\/\n/.test(out)) {
@@ -308,7 +316,7 @@ describe("tracking without menus", () => {
     const t = seedTask("Café review", "Website", 3); // 4 to 3 hours ago
     await seed(t);
     const r = run(["resume", "--ago", "2h"]);
-    expect(r).toMatchObject({ code: 0, out: expect.stringMatching(/^▶ Café review · Website · 3:00\n  as of \d{1,2}:\d\d [AP]M\n$/) });
+    expect(r).toMatchObject({ code: 0, out: expect.stringMatching(/^▶ Café review · Website · 3:00\n  as of (\d{4}-\d\d-\d\d )?\d{1,2}:\d\d [AP]M\n$/) });
     // A time before the session started is refused, and nothing changes.
     // (--ago, not a typed time: compiled executables ignore TZ on Windows.)
     expect(run(["pause", "--ago", "3h"])).toMatchObject({ code: 1, err: expect.stringContaining("has been running since") });
@@ -390,9 +398,9 @@ describe("setup and sharing a folder", () => {
     expect(run(["prompt"], laptop).out).toBe("▶ Café review 2:00");
     expect(run(["stop"], laptop).out).toBe("✔ Done: Café review · Website · 2:00\n");
     expect(run(["status"], desktop).out).toBe("No timer is running.\n");
-    const today = formatDateTime(new Date()).slice(0, 10);
-    const yesterday = formatDateTime(new Date(Date.now() - 86_400_000)).slice(0, 10);
-    expect(run(["report", "--from", yesterday, "--to", today], desktop).out).toContain("2:00  Total");
+    // A day's margin each way: compiled executables on Windows use the system's zone, not this process's.
+    const day = (offset: number) => formatDateTime(new Date(Date.now() + offset * 86_400_000)).slice(0, 10);
+    expect(run(["report", "--from", day(-2), "--to", day(1)], desktop).out).toContain("2:00  Total");
     // Each computer wrote only to its own file.
     const lines = async (name: string) => (await Bun.file(path.join(folder, `${name}.jsonl`)).text()).trim().split("\n");
     expect(await lines("laptop")).toHaveLength(2);
@@ -418,9 +426,11 @@ async function drive(
   let screen = "";
   const decoder = new TextDecoder();
   const proc = Bun.spawn([...TT, ...args], {
+    cwd: tmp,
     env: runEnv,
     terminal: { cols: 100, rows: 30, data: (_t, d) => void (screen += decoder.decode(d, { stream: true })) },
   });
+  children.push(proc);
   let cursor = 0;
   const waitFor = async (text: string) => {
     const deadline = Date.now() + 10_000;
@@ -772,7 +782,7 @@ describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
     expect(r.code).toBe(0);
     expect(r.after).toContain("Paused: Running · Admin · 1:30");
     expect(r.after).toContain("▶ Clone me · Website · 0:30");
-    expect(r.after).toMatch(/as of \d{1,2}:\d\d [AP]M/);
+    expect(r.after).toMatch(/as of (\d{4}-\d\d-\d\d )?\d{1,2}:\d\d [AP]M/);
   }, 20_000);
 
   test("first run: setup asks for the folder and name, copies old data, then runs the command", async () => {

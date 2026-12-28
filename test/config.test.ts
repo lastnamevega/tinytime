@@ -1,3 +1,4 @@
+import "./isolate";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -22,11 +23,12 @@ beforeEach(() => {
   delete process.env.TT_DATA_DIR;
 });
 afterEach(() => {
-  rmSync(tmp, { recursive: true, force: true });
   for (const [k, v] of [["TT_CONFIG_DIR", saved.config], ["TT_DATA_DIR", saved.data]] as const) {
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
   }
+  // Last: it can throw, and the environment must be restored regardless.
+  rmSync(tmp, { recursive: true, force: true });
 });
 
 describe("settings", () => {

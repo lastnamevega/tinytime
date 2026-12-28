@@ -1,7 +1,8 @@
 // The web app's API (src/web/routes.ts and src/web/api.ts), called in-process
 // with temporary settings and data, so the real ones are never touched.
 
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import "./isolate";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,34 +10,32 @@ import { loadTasks } from "../src/store";
 import type { Task } from "../src/tasks";
 import { allowed, API_ROUTES } from "../src/web/routes";
 
-const KEYS = ["TT_CONFIG_DIR", "TT_DATA_DIR", "HOME", "XDG_DATA_HOME", "LOCALAPPDATA", "USERPROFILE"] as const;
+const KEYS = ["TT_CONFIG_DIR", "TT_DATA_DIR", "HOME", "XDG_DATA_HOME", "LOCALAPPDATA", "APPDATA", "USERPROFILE"] as const;
 const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
 let tmp: string;
 let folder: string;
-let homedir: ReturnType<typeof spyOn<typeof os, "homedir">>;
 
 beforeEach(() => {
   tmp = mkdtempSync(path.join(os.tmpdir(), "tt-web-"));
   folder = path.join(tmp, "synced");
   const home = path.join(tmp, "home");
-  // Setting HOME isn't enough in-process: Bun's os.homedir() ignores the change.
-  homedir = spyOn(os, "homedir").mockReturnValue(home);
   Object.assign(process.env, {
     TT_CONFIG_DIR: path.join(tmp, "config"),
     HOME: home,
     USERPROFILE: home,
     XDG_DATA_HOME: path.join(home, ".local", "share"),
     LOCALAPPDATA: path.join(home, "AppData", "Local"),
+    APPDATA: path.join(home, "AppData", "Roaming"),
   });
   delete process.env.TT_DATA_DIR;
 });
 afterEach(() => {
-  homedir.mockRestore();
-  rmSync(tmp, { recursive: true, force: true });
   for (const k of KEYS) {
     if (saved[k] === undefined) delete process.env[k];
     else process.env[k] = saved[k];
   }
+  // Last: it can throw, and the environment must be restored regardless.
+  rmSync(tmp, { recursive: true, force: true });
 });
 
 async function api(route: string, body?: unknown): Promise<{ status: number; data: any }> {

@@ -61,11 +61,12 @@ describe("local days", () => {
 });
 
 describe("resolveRange", () => {
-  const tasks = [
+  // Built inside each test: describe bodies run before beforeAll sets the zone.
+  const tasks = () => [
     task("B", "P", ["2026-11-20 09:00", "2026-11-20 10:00"]),
     task("A", "P", ["2026-12-01 09:00", "2026-12-01 10:00"], ["2026-10-05 23:30", "2026-10-06 00:30"]),
   ];
-  const dates = (from?: string, to?: string, list = tasks) => {
+  const dates = (from?: string, to?: string, list = tasks()) => {
     const r = resolveRange({ from, to }, list, at(NOW));
     return typeof r === "string" ? r : [formatDate(r.from), formatDate(r.to)];
   };
