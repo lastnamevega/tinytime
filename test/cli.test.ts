@@ -65,6 +65,15 @@ describe("parseArgs", () => {
     }
   });
 
+  test("web port", () => {
+    expect(parseArgs(["web"])).toEqual({ kind: "web" });
+    expect(parseArgs(["web", "--port", "8080"])).toEqual({ kind: "web", port: 8080 });
+    expect(parseArgs(["web", "--port=0"])).toEqual({ kind: "web", port: 0 });
+    for (const bad of [["--port"], ["--port", "abc"], ["--port", "-1"], ["--port", "65536"], ["--port=1.5"], ["8080"], ["--port", "1", "--port", "2"]]) {
+      expect(parseArgs(["web", ...bad])).toMatchObject({ kind: "error", message: expect.stringMatching(/^web: /) });
+    }
+  });
+
   test("every form the help lists is accepted", () => {
     const forms = HELP.split("\n")
       .filter((l) => l.startsWith("  tt"))

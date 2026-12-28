@@ -187,32 +187,63 @@ button:disabled {
 .warn {
   color: var(--warn);
 }
-.banner {
-  padding: 8px 12px;
-  border-radius: 6px;
-  margin-bottom: 10px;
-  border: 1px solid currentColor;
+/*
+ * Notices: #output (what the last action printed, or its error) and the
+ * banners (warnings about the settings, the data, or the time zone). Both are
+ * tinted by --tone and keep the text in the normal color, so it stays readable.
+ */
+.banner,
+#output {
+  --tone: var(--ok);
+  background: color-mix(in srgb, var(--tone) 8%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, var(--line));
+  border-left: 4px solid var(--tone);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  line-height: 1.5;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.banner.warn {
+  --tone: var(--warn);
+}
+.banner.error,
+#output.failed {
+  --tone: var(--error);
 }
 #output:empty {
   display: none;
 }
+/* Kept in view at the bottom of the window, so the result of a button near the top shows. */
 #output {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--ok);
-  border-radius: 8px;
-  padding: 10px 14px;
-  margin-bottom: 14px;
+  position: sticky;
+  bottom: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
 }
-#output.failed {
-  border-left-color: var(--error);
+#output pre {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.65;
 }
 #output .close {
-  float: right;
+  order: 1; /* after the text, though it comes first for screen readers */
+  flex: none;
+  margin: -1px -8px 0 0;
+  padding: 2px 8px;
   border: none;
+  border-radius: 4px;
   background: none;
-  padding: 0 4px;
   color: var(--muted);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+#output .close:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--tone) 15%, transparent);
 }
 .field-error {
   color: var(--error);

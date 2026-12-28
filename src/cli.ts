@@ -34,11 +34,14 @@ export type Command =
   | { kind: "prompt" }
   | { kind: "doctor" }
   | { kind: "bench"; runs: number }
+  /** No port: $PORT, or DEFAULT_WEB_PORT. */
+  | { kind: "web"; port?: number }
   | { kind: "version" }
   | { kind: "help" }
   | { kind: "error"; message: string };
 
 export const DEFAULT_BENCH_RUNS = 30;
+export const DEFAULT_WEB_PORT = 4321;
 
 export function parseArgs(argv: string[]): Command {
   const [cmd, ...rest] = argv;
@@ -73,6 +76,8 @@ export function parseArgs(argv: string[]): Command {
       }
       return { kind: "bench", runs };
     }
+    case "web":
+      return parseWebArgs(rest);
     case "-v":
     case "--version":
     case "version":
@@ -151,6 +156,29 @@ function parseReportArgs(args: string[]): Command {
   return { kind: "report", options };
 }
 
+/** Accepts "--port N" and "--port=N". 0 picks a free port. */
+function parseWebArgs(args: string[]): Command {
+  const error = (message: string): Command => ({ kind: "error", message: `web: ${message}` });
+  let port: number | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const match = /^--port(?:=(.*))?$/.exec(args[i]!);
+    if (!match) return error(`unexpected argument "${args[i]}"`);
+    if (port !== undefined) return error("--port was given twice");
+    const value = match[1] ?? args[++i] ?? "";
+    const parsed = parsePort(value);
+    if (parsed === undefined) return error(`--port must be a number from 0 to 65535, got "${value}"`);
+    port = parsed;
+  }
+  return port === undefined ? { kind: "web" } : { kind: "web", port };
+}
+
+/** A port number as typed, or undefined if it isn't one. */
+export function parsePort(value: string): number | undefined {
+  if (!/^\d{1,5}$/.test(value.trim())) return undefined;
+  const port = Number(value);
+  return port <= 65535 ? port : undefined;
+}
+
 export const HELP = `tt — TinyTime
 
 Usage:
@@ -174,6 +202,8 @@ Usage:
   tt prompt                  Print the running task and its time, for a shell prompt.
                              Run by hand, it also says why when there is nothing to show
   tt init SHELL              Print the prompt setup for fish, bash or powershell
+  tt web                     Serve the web app on this computer, until stopped with Ctrl+C
+      --port N               Use port N (default $PORT, or ${DEFAULT_WEB_PORT}; 0 picks a free one)
   tt doctor                  Print OS, shell, terminal and path diagnostics
   tt bench [runs]            Time "tt prompt" startup over N runs (default ${DEFAULT_BENCH_RUNS})
   tt version, --version, -v  Print the version

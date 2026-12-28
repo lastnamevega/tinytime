@@ -187,7 +187,7 @@ With a prompt tool such as Starship or Oh My Posh, call `tt prompt` from one of 
 
 ## Web app
 
-`bun run web` serves TinyTime in the browser at <http://127.0.0.1:4321> (`--port N` or `PORT` to change it). It does everything `tt` does, on the same settings and data, so the two can be used side by side:
+`tt web` serves TinyTime in the browser at <http://127.0.0.1:4321> (`--port N` or `PORT` to change it; `--port 0` picks a free one). The web app is built into the `tt` executable and runs inside the `tt web` process: it's up while `tt web` runs, and stopping it (Ctrl+C, closing the terminal, or killing the process) stops the web app. It does everything `tt` does, on the same settings and data, so the two can be used side by side:
 
 | Tab | `tt` commands |
 |---|---|
@@ -206,7 +206,7 @@ The server reads and writes with `tt`'s own code, so the rules, output, and mess
 ```sh
 bun install
 bun run dev            # run from source (same as: bun src/index.ts)
-bun run web            # the web app (same as: bun src/web/server.ts)
+bun run web            # the web app, reloading on changes (same as: bun src/index.ts web)
 bun run test           # unit + end-to-end tests
 bun run typecheck
 ```
@@ -216,7 +216,7 @@ All work happens directly on `main`, with no branches or pull requests. If CI fa
 ## Build
 
 ```sh
-bun run build          # this machine -> dist/tt[.exe]
+bun run build          # this machine -> dist/tt[.exe], the CLI and the web app in one executable
 bun run build:all      # every OS/arch -> dist/tt-<os>-<arch>[.exe]
 bun run build:supported  # only Linux x64, macOS arm64, Windows x64 (what CI ships)
 TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
@@ -227,7 +227,7 @@ TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
 | Path | Contents |
 |---|---|
 | `src/index.ts` | Entry point and `prompt` |
-| `src/diagnostics.ts` | `doctor` and `bench` |
+| `src/diagnostics.ts` | `doctor` and `bench`, and how to re-run this same `tt` (compiled or from source) |
 | `src/commands.ts` | The tracking commands and their menus, `--at` and `--ago`, and first-run setup |
 | `src/setup.ts` | `tt setup`: the synced folder, the computer name, and copying old data |
 | `src/config.ts` | The local settings file, and where the data is |
@@ -242,7 +242,7 @@ TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
 | `src/tasks.ts` | Task model: merging, time calculations, and timer rules (pure functions) |
 | `src/store.ts` | Reading and appending the JSONL files |
 | `src/cli.ts` | Argument parsing and small pure helpers (no heavy imports) |
-| `src/web/` | The web app: `server.ts` (Bun.serve), `routes.ts` and `api.ts` (the JSON API), and the page (`index.html`, `app.ts`, `style.css`) |
+| `src/web/` | The web app: `server.ts` (`tt web`: Bun.serve), `routes.ts` and `api.ts` (the JSON API), and the page (`index.html`, `app.ts`, `style.css`) |
 | `scripts/build.ts` | `bun build --compile` wrapper for all targets |
 | `test/` | Unit tests and end-to-end tests (PTY-driven menu tests on Linux/macOS) |
 | `.github/workflows/compat.yml` | CI on Linux, macOS and Windows (see PLAN.md, Phase 2) |

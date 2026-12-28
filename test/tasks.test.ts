@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { taskOption } from "../src/editing";
 import {
   byRecency,
   cloneCandidates,
@@ -408,5 +409,29 @@ describe("billable rates", () => {
     const older = task("a", ["09:00-10:00"], { name: "N", rate: HOURLY });
     const newer = task("b", ["11:00-11:30"], { name: "N", rate: { type: "flat", cents: 100 } });
     expect(cloneCandidates([older, newer]).map((t) => t.rate)).toEqual([{ type: "flat", cents: 100 }]);
+  });
+});
+
+describe("taskOption", () => {
+  const now = new Date(2026, 11, 27, 15, 0);
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).toISOString();
+  const task = (end: string | null, status: "in_progress" | "done" = "in_progress"): Task => ({
+    id: "t",
+    name: "DA",
+    project: "DA",
+    status,
+    sessions: [{ start: at(26, 9), end }],
+    updatedAt: at(27, 9),
+    deleted: false,
+  });
+
+  test("says when a paused task was paused, so same-named tasks can be told apart", () => {
+    expect(taskOption(task(at(27, 14, 5)), now).hint).toBe("DA · 29:05:00 · paused at 2:05 PM");
+    expect(taskOption(task(at(26, 9, 30)), now).hint).toBe("DA · 0:30:00 · paused at 2026-12-26 9:30 AM");
+  });
+
+  test("running and done tasks get no pause time", () => {
+    expect(taskOption(task(null), now).hint).toBe("DA · 30:00:00");
+    expect(taskOption(task(at(26, 10), "done"), now).hint).toBe("DA · 1:00:00");
   });
 });

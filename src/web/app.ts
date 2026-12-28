@@ -981,8 +981,11 @@ function promptView(): Node {
       "section",
       { class: "panel" },
       h("h2", {}, "tt prompt"),
-      h("pre", {}, text || "(nothing)"),
-      hint && h("pre", { class: "hint", style: "margin-top:8px" }, hint.trimEnd()),
+      // As `tt prompt` run by hand: what a shell prompt would show, and if that's
+      // nothing (or "tt?"), why. When it's nothing, the why alone says so.
+      text
+        ? [h("pre", {}, text), hint && h("pre", { class: "hint", style: "margin-top:8px" }, hint.trimEnd())]
+        : h("pre", {}, hint?.trimEnd() || "(nothing)"),
       h(
         "p",
         { class: "hint" },
@@ -1105,9 +1108,11 @@ function helpView(): Node {
 
 // --- Start ---
 
-await refresh();
-// The status and prompt show the time so far; keep them current, as a shell prompt
-// redraw would. Only those parts update, so nothing being typed is lost.
-setInterval(() => {
-  if (document.visibilityState === "visible") void refresh(false);
-}, 15_000);
+// No top-level await: in the compiled `tt`, `--bytecode` bundles this page as CommonJS too.
+void refresh().then(() => {
+  // The status and prompt show the time so far; keep them current, as a shell prompt
+  // redraw would. Only those parts update, so nothing being typed is lost.
+  setInterval(() => {
+    if (document.visibilityState === "visible") void refresh(false);
+  }, 15_000);
+});

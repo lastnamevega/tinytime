@@ -59,6 +59,18 @@ export function formatDoctor(rows: [string, string][]): string {
 }
 
 /**
+ * Whether this is the compiled `tt`. Its entry point is a virtual /$bunfs/...
+ * (or B:\~BUN\...) file, never a source file. (Not import.meta.path: the
+ * bundler bakes in the source path.)
+ */
+export const isCompiled = () => !/\.(ts|tsx|js|mjs|cjs)$/.test(Bun.main);
+
+/** Arguments that run this same `tt`, compiled or from source. */
+export function selfCommand(args: string[]): string[] {
+  return isCompiled() ? [process.execPath, ...args] : [process.execPath, path.join(import.meta.dir, "index.ts"), ...args];
+}
+
+/**
  * `tt bench`: runs `argv` (a `tt prompt` command) `runs` times and reports the
  * timings. Throws if a run fails.
  */

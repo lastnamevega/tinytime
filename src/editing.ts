@@ -4,7 +4,7 @@
 
 import { formatElapsed } from "./cli";
 import { byRecency, elapsedMs, isRunning, sessionProblem, type Session, type Task } from "./tasks";
-import { formatDate, formatDateTime, parseLocalTime } from "./time";
+import { formatDate, formatDateTime, formatLocal, parseLocalTime } from "./time";
 
 export type Option = { value: string; label: string; hint?: string };
 
@@ -21,12 +21,15 @@ export function pickOptions(tasks: Task[], now = new Date()): Option[] {
   });
 }
 
-/** A task to choose, as "name" with "project · H:MM:SS". */
-export const taskOption = (t: Task, now: Date): Option => ({
-  value: t.id,
-  label: t.name,
-  hint: `${t.project} · ${formatElapsed(elapsedMs(t, now))}`,
-});
+/**
+ * A task to choose, as "name" with "project · H:MM:SS", and when it was
+ * paused if it is, so tasks with the same name can be told apart.
+ */
+export function taskOption(t: Task, now: Date): Option {
+  const end = t.sessions.at(-1)?.end;
+  const paused = end && t.status !== "done" ? ` · paused at ${formatLocal(new Date(end), now)}` : "";
+  return { value: t.id, label: t.name, hint: `${t.project} · ${formatElapsed(elapsedMs(t, now))}${paused}` };
+}
 
 export const statusText = (t: Task) => (isRunning(t) ? "running" : t.status === "done" ? "done" : "paused");
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

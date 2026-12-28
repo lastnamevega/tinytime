@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "bun src/index.ts",
-    "web": "bun src/web/server.ts",
+    "web": "bun src/index.ts web",
     "test": "bun test",
     "typecheck": "bun check",
     "build": "bun scripts/build.ts",

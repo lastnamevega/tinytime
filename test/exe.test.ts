@@ -165,6 +165,66 @@ describe("non-interactive commands", () => {
   }, 30_000);
 });
 
+describe("web", () => {
+  /** Starts `tt web` on a free port and waits for the address it prints. */
+  async function startWeb() {
+    const proc = Bun.spawn([...TT, "web", "--port", "0"], { env: env(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    const reader = proc.stdout.getReader();
+    let out = "";
+    while (!/http:\/\/\S+\/\n/.test(out)) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error(`tt web exited: ${out}${await new Response(proc.stderr).text()}`);
+      out += new TextDecoder().decode(value);
+    }
+    const url = /(http:\/\/\S+\/)\n/.exec(out)![1]!;
+    const rest = (async () => {
+      for (let r = await reader.read(); !r.done; r = await reader.read()) out += new TextDecoder().decode(r.value);
+      return out;
+    })();
+    return { proc, url, output: () => rest };
+  }
+
+  test("serves the page and the API until stopped, then frees the port", async () => {
+    const { proc, url, output } = await startWeb();
+    const page = await (await fetch(url)).text();
+    expect(page).toContain("<title>TinyTime</title>");
+    // The page's script and stylesheet are served too (from the executable, when compiled).
+    const assets = [...page.matchAll(/(?:src|href)="\/?([^"]+\.(?:js|css))"/g)].map((m) => m[1]!);
+    expect(assets.length).toBeGreaterThanOrEqual(2);
+    for (const asset of assets) expect((await fetch(new URL(asset, url))).status).toBe(200);
+    expect(await (await fetch(new URL("api/state", url))).json()).toMatchObject({ setUp: true, status: ["No timer is running."] });
+
+    // Ctrl+C. (Windows can't send a signal to another process's console.)
+    proc.kill(process.platform === "win32" ? "SIGKILL" : "SIGINT");
+    const code = await proc.exited;
+    if (process.platform !== "win32") {
+      expect(code).toBe(0);
+      expect(await output()).toContain("TinyTime web: stopped");
+    }
+    await expect(fetch(url)).rejects.toThrow();
+  }, 30_000);
+
+  test("SIGTERM stops it too", async () => {
+    if (process.platform === "win32") return;
+    const { proc, url } = await startWeb();
+    proc.kill("SIGTERM");
+    expect(await proc.exited).toBe(0);
+    await expect(fetch(url)).rejects.toThrow();
+  }, 30_000);
+
+  test("a port in use is an error", async () => {
+    const { proc, url } = await startWeb();
+    try {
+      const r = run(["web", "--port", new URL(url).port]);
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("is in use");
+    } finally {
+      proc.kill();
+      await proc.exited;
+    }
+  }, 30_000);
+});
+
 describe("tracking without menus", () => {
   test("resume, status, pause, and stop, starting from another computer's task", async () => {
     await seed(seedTask("Café review", "Website", 2));

@@ -83,7 +83,7 @@ describe("setup", () => {
     expect((await api("/api/setup", { folder, name: "Laptop 1" })).data.error).toContain("lowercase");
     const r = await setUp();
     expect(r.status).toBe(200);
-    expect(r.data.lines).toContain(`  ${path.join(folder, "laptop.jsonl")}`);
+    expect(r.data.lines[0]).toBe(`Saved. This computer is "laptop", and its data goes in ${path.join(folder, "laptop.jsonl")}`);
     expect(await Bun.file(path.join(tmp, "config", "config.json")).json()).toEqual({ dataDir: folder, computer: "laptop" });
     expect((await api("/api/setup")).data).toMatchObject({ current: { computer: "laptop" }, folder, name: "laptop" });
     expect((await api("/api/state")).data).toMatchObject({ setUp: true, status: ["No timer is running."] });

@@ -22,7 +22,7 @@ import {
   type Config,
   type Location,
 } from "../config";
-import { bench, doctorRows, formatDoctor, VERSION, versionLine } from "../diagnostics";
+import { bench, doctorRows, formatDoctor, selfCommand, VERSION, versionLine } from "../diagnostics";
 import { deleted, saveDraft } from "../edit";
 import { promptHint, promptSegment } from "../prompt";
 import { buildReport, formatReport, resolveRange } from "../report";
@@ -340,7 +340,8 @@ export async function setup(body: SetupRequest): Promise<SetupResult> {
   mkdirSync(dataDir, { recursive: true });
   checkWritable(dataDir);
   writeConfig(config);
-  const lines = [`Saved. This computer is "${name}", and its data goes in`, `  ${path.join(dataDir, `${name}.jsonl`)}`];
+  // One line, unlike the CLI's: the page wraps it to the window's width.
+  const lines = [`Saved. This computer is "${name}", and its data goes in ${path.join(dataDir, `${name}.jsonl`)}`];
   const rest = others.filter((o) => o !== name);
   if (rest.length) lines.push(`Also reading: ${rest.join(", ")}`);
   lines.push(`Settings: ${configFile()}`);
@@ -355,14 +356,13 @@ export async function setup(body: SetupRequest): Promise<SetupResult> {
 
 export const doctor = () => formatDoctor(doctorRows());
 
-/** `tt bench`, timing the CLI's `tt prompt` from source. */
+/** `tt bench`, timing this same `tt`'s `tt prompt`. */
 export function runBench(body: { runs?: unknown }): string {
   const cmd = parseArgs(body.runs === undefined || body.runs === "" ? ["bench"] : ["bench", String(body.runs)]);
   if (cmd.kind === "error") throw new Exit(cmd.message, 2);
   if (cmd.kind !== "bench") throw new Exit("bench: runs must be a number", 2);
-  const argv = [process.execPath, path.join(import.meta.dir, "..", "index.ts"), "prompt"];
   try {
-    return bench(argv, cmd.runs);
+    return bench(selfCommand(["prompt"]), cmd.runs);
   } catch (err) {
     throw new Exit((err as Error).message, 1);
   }

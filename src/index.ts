@@ -26,6 +26,8 @@ async function main(cmd: Command) {
       return runDoctor();
     case "bench":
       return runBench(cmd.runs);
+    case "web":
+      return (await import("./web/server")).serveWeb(cmd.port);
     case "track":
       return (await import("./commands")).runTracking(cmd.command, cmd.options);
     case "report":
@@ -60,16 +62,8 @@ async function runPrompt() {
   }
 }
 
-/** Arguments that re-run this same program, compiled or `bun src/index.ts`. */
-function selfCommand(args: string[]): string[] {
-  const script = process.argv[1] ?? "";
-  // Compiled: argv[1] is a virtual /$bunfs/... (or B:\~BUN\...) path, never a source file.
-  const compiled = !/\.(ts|tsx|js|mjs|cjs)$/.test(script);
-  return compiled ? [process.execPath, ...args] : [process.execPath, script, ...args];
-}
-
 async function runBench(runs: number) {
-  const { bench } = await import("./diagnostics");
+  const { bench, selfCommand } = await import("./diagnostics");
   try {
     process.stdout.write(bench(selfCommand(["prompt"]), runs));
   } catch (err) {
