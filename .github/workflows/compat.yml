@@ -1,16 +1,21 @@
 # Phase 2 compatibility checks (PLAN.md, "Phase 2: Repository and CI"), and a
 # release of each push to main that passes them (README, "Releases").
 #
+# The macOS checks are in macos.yml and run only by hand, because of a lack of
+# macOS runner availability. Don't add macOS jobs here: every release, and
+# every push queued behind it, would wait for a runner.
+#
 #   build    Linux x64: type check, unit tests, cross-compile the three
 #            supported executables and upload them.
-#   native   Each OS: tests from source, a native build, and the end-to-end
-#            tests against that build.
-#   shipped  Each OS: the executable built on Linux, tested as it ships:
-#            macOS signing, smoke checks, end-to-end (PTY) tests, `tt prompt`
-#            from every shell, and `tt bench 50` in the job summary.
+#   native   Linux and Windows: tests from source, a native build, and the
+#            end-to-end tests against that build.
+#   shipped  Linux and Windows: the executable built on Linux, tested as it
+#            ships: smoke checks, end-to-end (PTY) tests, `tt prompt` from
+#            every shell, and `tt bench 50` in the job summary.
 #   release  Pushes to main, once every job above has passed: publishes the
-#            executables that `shipped` tested. Their version is set in
-#            `build`, before they're compiled.
+#            executables that `shipped` tested, plus the macOS one, which
+#            compat builds but doesn't test. Their version is set in `build`,
+#            before they're compiled.
 
 name: compat
 
@@ -93,7 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -119,7 +124,6 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, artifact: tt-linux-x64, file: tt-linux-x64, platform: linux-x64 }
-          - { os: macos-latest, artifact: tt-darwin-arm64, file: tt-darwin-arm64, platform: darwin-arm64 }
           - { os: windows-latest, artifact: tt-windows-x64, file: tt-windows-x64.exe, platform: win32-x64 }
     steps:
       - uses: actions/checkout@v7
@@ -149,27 +153,17 @@ jobs:
             echo "TT_BIN=$dir/tt" >>"$GITHUB_ENV"
           fi
 
-      # Must run before anything else executes tt: it checks whether the file
-      # runs as is, and signs it ad hoc if it doesn't.
-      - name: macOS signing
-        if: runner.os == 'macOS'
-        run: scripts/ci/macos-signing.sh "$TT_BIN"
-
       - name: Smoke checks (S1-S5)
         run: scripts/ci/smoke.sh "$TT_BIN" ${{ matrix.platform }}
 
-      - name: End-to-end tests (PTY menu tests on Linux and macOS)
+      - name: End-to-end tests (PTY menu tests on Linux)
         run: bun test test/exe.test.ts
 
       - name: Install fish
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         run: |
           command -v fish >/dev/null && exit 0
-          if [ "$RUNNER_OS" = macOS ]; then
-            HOMEBREW_NO_AUTO_UPDATE=1 brew install fish
-          else
-            sudo apt-get update -q && sudo apt-get install -yq fish
-          fi
+          sudo apt-get update -q && sudo apt-get install -yq fish
 
       - name: tt prompt from bash and fish
         run: scripts/ci/check-prompt-posix.sh

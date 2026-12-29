@@ -18,13 +18,19 @@ Supported platforms: **Linux x64, Windows 11 x64, and macOS on Apple Silicon (ar
 |---|---|
 | Linux x64 | **Passed** the automated tests, from source and against the compiled file. `tt prompt` startup: 9.2 ms median, 12.6 ms p95. |
 | Windows 11 x64 | **Passed** hands-on testing of the most important checks. In PowerShell 5.1, `tt prompt` startup was 12–13 ms for both median and p95. The ▶ glyph displayed correctly with no `OutputEncoding` fix. |
-| macOS (Apple Silicon) | **Passed in CI** ([first run](https://github.com/lastnamevega/tinytime/actions/runs/48666571319)). The executable built on Linux runs as is, with no signing needed. The PTY menu tests and the `tt prompt` checks in bash 3.2, fish and PowerShell 7 passed. `tt bench 50` on the runner: 11.4 ms median, 23.0 ms p95. No Mac is available for hands-on testing, which is still worth doing when one is (see "macOS coverage in CI" below). |
+| macOS (Apple Silicon) | **Checked only by hand-started CI, because of a lack of macOS runner availability.** **Passed in CI** when it was still automatic ([first run](https://github.com/lastnamevega/tinytime/actions/runs/48666571319)). The executable built on Linux runs as is, with no signing needed. The PTY menu tests and the `tt prompt` checks in bash 3.2, fish and PowerShell 7 passed. `tt bench 50` on the runner: 11.4 ms median, 23.0 ms p95. No Mac is available for hands-on testing, which is still worth doing when one is (see "macOS coverage in CI" below). |
 
 ### macOS coverage in CI (Phase 2)
 
-The Phase 2 workflow (`.github/workflows/compat.yml`) runs the macOS executable built on Linux on a GitHub-hosted Apple Silicon runner. Here's how it maps to this plan:
+The `macos` workflow (`.github/workflows/macos.yml`) runs the macOS executable built on Linux on a GitHub-hosted Apple Silicon runner. **It runs only when started by hand, because of a lack of macOS runner availability:** on GitHub Actions' free plan, macOS jobs often wait a very long time for a runner or time out. Pushes and releases don't run it, so start it when you need this coverage (see [README.md](README.md#macos-checks)):
 
-| This plan | Covered in CI? |
+```sh
+gh workflow run macos.yml --ref main
+```
+
+Here's how it maps to this plan:
+
+| This plan | Covered by `macos`? |
 |---|---|
 | Section 1, macOS signing (`codesign --verify`, whether `codesign --sign -` is needed) | Yes |
 | Section 1, Gatekeeper quarantine (`xattr`) | No. CI downloads aren't quarantined. Copying by USB or `scp` avoids it anyway. |
@@ -37,7 +43,7 @@ The Phase 2 workflow (`.github/workflows/compat.yml`) runs the macOS executable 
 
 macOS signing result:
 
-- macOS signing: **not needed.** The `darwin-arm64` executable cross-compiled on Linux passes `codesign --verify` and runs as is on `macos-latest` ([run](https://github.com/lastnamevega/tinytime/actions/runs/48666571319)). Bun signs it ad hoc when it compiles. Neither the build nor the install needs a `codesign` step. Gatekeeper quarantine still applies to downloads from a browser (see section 1). CI re-checks this on every run and would sign the file and show a warning if that changed.
+- macOS signing: **not needed.** The `darwin-arm64` executable cross-compiled on Linux passes `codesign --verify` and runs as is on `macos-latest` ([run](https://github.com/lastnamevega/tinytime/actions/runs/48666571319)). Bun signs it ad hoc when it compiles. Neither the build nor the install needs a `codesign` step. Gatekeeper quarantine still applies to downloads from a browser (see section 1). The `macos` workflow re-checks this whenever it's run. If that changed, it would sign its test copy and show a notice, but released files would stay unsigned.
 
 ## What's being tested
 
@@ -98,7 +104,7 @@ Copy the matching file to each computer and rename it to `tt` (or `tt.exe`):
 Or download an executable that CI built (kept for 14 days). Get the run ID from the first command:
 
 ```sh
-gh run list -R lastnamevega/tinytime --branch main --limit 5
+gh run list -R lastnamevega/tinytime --workflow compat.yml --branch main --limit 5
 gh run download <run-id> -R lastnamevega/tinytime -n tt-windows-x64   # or tt-linux-x64, tt-darwin-arm64
 ```
 
@@ -171,7 +177,7 @@ Run this matrix. Required cells are marked **R**. The others are useful but not 
 | OS | fish | bash | PowerShell 7 (`pwsh`) | Other |
 |---|---|---|---|---|
 | Linux | **R** | **R** | optional | |
-| macOS | **R** | **R** (macOS's built-in bash is 3.2; that's fine) | optional | zsh (default shell), optional. Until a Mac is available, CI covers most of M1–M6 (see "Status"). |
+| macOS | **R** | **R** (macOS's built-in bash is 3.2; that's fine) | optional | zsh (default shell), optional. Until a Mac is available, the manual `macos` workflow covers most of M1–M6 (see "Status"). |
 | Windows 11 | — | Git Bash, optional, see note | **R** in Windows Terminal | Windows PowerShell 5.1 **R**; old console host (conhost) optional |
 
 Also note the terminal app you used (GNOME Terminal, iTerm2, Terminal.app, Windows Terminal…).
@@ -269,7 +275,7 @@ Commit / build date:
 Bun version:
 
                        Linux         macOS          Windows 11
-                                     (CI until a Mac is available)
+                                     (`macos` CI until a Mac is available)
 Arch / OS version
 Terminal app(s)
 S1–S5 smoke            ☐             ☐              ☐
@@ -347,6 +353,8 @@ These are the Phase 6 "Done when" items: **a task logged on one computer appears
 
 ### What's automated, and what's left for you
 
+In CI, "automated" means on every push for Linux and Windows. For macOS it means only when the `macos` workflow is started by hand, because of a lack of macOS runner availability.
+
 | Area | Automated (locally and in CI) | Only by hand |
 |---|---|---|
 | Setup | `tt setup --folder --name` and its errors on every OS. On Linux and macOS, PTY tests of the setup questions on first run, copying old tasks, and confirming a name that's already used. | The setup questions on Windows (PTY tests can't run there). The suggested Dropbox folder on a real Dropbox install. |
@@ -414,10 +422,10 @@ Use a [scratch data folder](#use-a-scratch-data-folder) first, then try it on a 
 
 ## Go/no-go
 
-Linux and Windows have passed hands-on testing, and all three platforms pass in CI, including macOS. **Decision: continue with Bun.**
+Linux and Windows have passed hands-on testing, and all three platforms passed in CI, including macOS, whose checks are now started by hand because of a lack of runner availability. **Decision: continue with Bun.**
 
 **Continue with Bun (Phase 3 onwards)** if:
-- All required smoke and menu cells pass. Cosmetic glitches during resize are OK. On macOS, that means the CI checks, until a Mac is available.
+- All required smoke and menu cells pass. Cosmetic glitches during resize are OK. On macOS, that means the manual `macos` workflow's checks, until a Mac is available.
 - macOS works without signing or with ad-hoc `codesign --sign -`.
 - The median startup is ≤ 50 ms everywhere, or ≤ 100 ms on Windows with no noticeable delay in the feel test.
 - Any PowerShell glyph problem is fixed by setting `OutputEncoding`, or by using an ASCII fallback.

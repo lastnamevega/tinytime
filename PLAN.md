@@ -2,7 +2,7 @@
 
 TinyTime is a personal time-tracking CLI that replaces Toggl for one user. The executable is `tt`.
 
-**Status:** Phases 1 and 2 are done. CI passes on Linux, Windows, and macOS, so TinyTime stays on Bun. Phases 3 to 6 are built and need real use, which completes the MVP once checked. `--at` and `--ago`, the first item after the MVP, are built too.
+**Status:** Phases 1 and 2 are done. CI passed on Linux, Windows, and macOS, so TinyTime stays on Bun. The macOS checks have since become manual, because of a lack of macOS runner availability (see Phase 2). Phases 3 to 6 are built and need real use, which completes the MVP once checked. `--at` and `--ago`, the first item after the MVP, are built too.
 
 ## Goals
 
@@ -22,7 +22,7 @@ TinyTime is a personal time-tracking CLI that replaces Toggl for one user. The e
 | Language and runtime | TypeScript on Bun |
 | Distribution | One compiled executable per OS (`bun build --compile`), built on Linux |
 | Supported platforms | Linux x64, Windows 11 x64, macOS on Apple Silicon (arm64) |
-| CI | GitHub Actions in a public GitHub repository |
+| CI | GitHub Actions in a public GitHub repository: automatic for Linux and Windows, manual for macOS |
 | Interactive menus | `@clack/prompts` |
 | Tests | `bun test` |
 | Storage | Append-only JSONL files in a Dropbox folder |
@@ -123,24 +123,26 @@ If any of these can't be solved reasonably, switch to Go before continuing.
 
 ### Phase 2: Repository and CI
 
-Put the project in a public GitHub repository. Add one GitHub Actions workflow (`.github/workflows/compat.yml`) that checks every supported platform. Standard GitHub-hosted runners are free with no minute limit in public repositories, macOS included.
+Put the project in a public GitHub repository. Add two GitHub Actions workflows: `.github/workflows/compat.yml` checks Linux and Windows, and `.github/workflows/macos.yml` checks macOS. Standard GitHub-hosted runners are free with no minute limit in public repositories, macOS included.
+
+**Changed after Phase 2: macOS checks are manual, because of a lack of macOS runner availability.** They were originally part of `compat`. On the free plan, though, macOS jobs often wait a very long time for a runner or time out, which held up CI and every release. `macos` now runs only when started by hand, and releases don't wait for it.
 
 Workflow outline:
 
 1. **Build (Linux x64):** type check, unit tests, then cross-compile the three supported executables. Upload them as workflow artifacts.
-2. **Native tests (`ubuntu-latest`, `windows-latest`, `macos-latest`):** `bun test` from source, a native `bun run build`, then the end-to-end tests again against that build.
-3. **Shipped-executable tests (same three runners):** download the executable built on Linux in step 1 and test it as it would be shipped:
+2. **Native tests (`ubuntu-latest` and `windows-latest` in `compat`, `macos-latest` in `macos`):** `bun test` from source, a native `bun run build`, then the end-to-end tests again against that build.
+3. **Shipped-executable tests (same runners; `macos` does its own cross-compile on Linux first):** download the executable built on Linux in step 1 and test it as it would be shipped:
    - smoke checks, plus the end-to-end tests with `TT_BIN`, including the PTY menu tests on Linux and macOS;
    - on macOS, `codesign --verify`, and whether the file runs as is or needs `codesign --sign -`;
    - `tt prompt` from fish, bash, and PowerShell 7, plus Windows PowerShell 5.1 on Windows, with the output checked for the ▶ glyph (catches encoding problems);
    - `tt bench 50` results in the job summary. Runner timings are noisy, so treat them as rough.
 
-Runs on every push and pull request, and can be started by hand.
+`compat` runs on every push and pull request, and can be started by hand. `macos` runs only when started by hand.
 
 **What CI can't cover on macOS:** Gatekeeper's quarantine warning, how the menu looks in Terminal.app or iTerm2, resizing, and the prompt "feel" test. Hands-on testing on a Mac, when one is available, closes these gaps. None of them should decide Bun versus Go.
 
 **Done when:**
-- The workflow passes on all three platforms.
+- The workflows pass on all three platforms.
 - The macOS signing question is answered and recorded in [TESTING.md](TESTING.md). If ad-hoc signing is needed, the build or install steps do it.
 - macOS meets the Phase 1 criteria that CI can check: it runs, the PTY menu tests pass, and startup is fast. If it can't, switch to Go before continuing.
 
@@ -196,7 +198,7 @@ Build first-run setup and `prompt`, move the data to Dropbox, and install `tt` o
 
 **Done when:** a task logged on one computer appears in reports on the others, and the prompt works in all three shells. **This completes the MVP.**
 
-**Results:** Built. Tests cover setup, two computers sharing a folder, `tt prompt`, and each shell's `tt init` code, from source and against the shipped executables in CI. Still to do: set up the real computers with Dropbox and check sync and the prompt by hand (see [TESTING.md](TESTING.md), section 9). Details the plan left open:
+**Results:** Built. Tests cover setup, two computers sharing a folder, `tt prompt`, and each shell's `tt init` code, from source and against the shipped executables in CI (on macOS, only when `macos` is run by hand). Still to do: set up the real computers with Dropbox and check sync and the prompt by hand (see [TESTING.md](TESTING.md), section 9). Details the plan left open:
 - `tt setup` asks for the folder and the name, and runs by itself the first time a command needs data. `--folder` and `--name` skip the questions, so it also works without a terminal. Re-running it shows the current answers.
 - If Dropbox's `info.json` can be found, `<Dropbox>/tinytime` is suggested. The folder's parent must exist, so a typo doesn't create a new folder tree.
 - Names are lowercase letters, digits, `-` and `_`, prefilled from the hostname. A name another computer already uses in the folder must be confirmed, because two computers writing one file would cause Dropbox conflicts.

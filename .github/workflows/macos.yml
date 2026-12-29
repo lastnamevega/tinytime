@@ -1,0 +1,153 @@
+# macOS compatibility checks. These run only when started by hand:
+#
+#   gh workflow run macos.yml --ref main     (or --ref <release tag>)
+#
+# They're separate from compat.yml because of a lack of macOS runner
+# availability: jobs on GitHub's free plan often wait a very long time for one,
+# or time out, and that held up CI and every release. So compat doesn't wait
+# for macOS, and this workflow's result doesn't affect releases.
+#
+#   build    Linux x64: cross-compile the macOS executable, as compat does.
+#   native   macOS: tests from source, a native build, and the end-to-end
+#            tests against that build.
+#   shipped  macOS: the executable built on Linux, tested as it ships:
+#            signing, smoke checks, end-to-end (PTY) tests, `tt prompt` from
+#            every shell, and `tt bench 50` in the job summary.
+
+name: macos
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUN_VERSION: 1.4.5
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build (Linux x64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - name: Cross-compile the supported executables
+        run: bun run build:supported
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tt-darwin-arm64
+          path: dist/tt-darwin-arm64
+          if-no-files-found: error
+          retention-days: 14
+
+  native:
+    name: Native (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - name: Unit and end-to-end tests (source)
+        run: bun test
+      - name: Native build
+        run: bun run build
+      - name: End-to-end tests (native build)
+        run: bun test test/exe.test.ts
+        env:
+          TT_BIN: dist/tt
+
+  shipped:
+    name: Shipped (tt-darwin-arm64)
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          name: tt-darwin-arm64
+          path: shipped
+
+      # Artifacts don't keep the executable bit; a real install sets it too.
+      - name: Install tt on PATH
+        run: |
+          dir="$RUNNER_TEMP/ttbin"
+          mkdir -p "$dir"
+          cp shipped/tt-darwin-arm64 "$dir/tt"
+          chmod +x "$dir/tt"
+          echo "$dir" >>"$GITHUB_PATH"
+          echo "TT_BIN=$dir/tt" >>"$GITHUB_ENV"
+
+      # Must run before anything else executes tt: it checks whether the file
+      # runs as is, and signs it ad hoc if it doesn't.
+      - name: macOS signing
+        run: scripts/ci/macos-signing.sh "$TT_BIN"
+
+      - name: Smoke checks (S1-S5)
+        run: scripts/ci/smoke.sh "$TT_BIN" darwin-arm64
+
+      - name: End-to-end tests (including PTY menu tests)
+        run: bun test test/exe.test.ts
+
+      - name: Install fish
+        run: |
+          command -v fish >/dev/null && exit 0
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install fish
+
+      - name: tt prompt from bash and fish
+        run: scripts/ci/check-prompt-posix.sh
+
+      - name: tt prompt from PowerShell 7
+        shell: pwsh
+        run: ./scripts/ci/check-prompt.ps1
+
+      # Set up like a real install (no TT_DATA_DIR), with 5,000 finished
+      # tasks, a few years' worth, so `tt prompt` reads and merges a
+      # realistic amount of data on every run.
+      - name: tt bench 50 and tt doctor (job summary)
+        run: |
+          tmp=$(mktemp -d)
+          export TT_CONFIG_DIR="$tmp/config"
+          tt setup --folder "$tmp/data" --name bench
+          bun scripts/ci/seed-prompt.ts "$tmp/data" 5000
+          bench=$(tt bench 50)
+          echo "$bench"
+          doctor=$(tt doctor)
+          echo "$doctor"
+          {
+            echo "### darwin-arm64: tt bench 50"
+            echo
+            echo "With 5,000 finished tasks in the data folder. Runner timings are noisy; treat these as rough."
+            echo
+            echo '```'
+            echo "$bench"
+            echo '```'
+            echo
+            echo '<details><summary>tt doctor</summary>'
+            echo
+            echo '```'
+            echo "$doctor"
+            echo '```'
+            echo
+            echo '</details>'
+          } >>"$GITHUB_STEP_SUMMARY"

@@ -2,7 +2,7 @@
 
 A personal time-tracking CLI. Design and build order: [PLAN.md](PLAN.md).
 
-**Status:** The MVP (Phases 1 to 6) is built. `tt` tracks time with `start`, `pause`, `resume`, `stop`, and `status`, fixes mistakes with `edit`, and adds up time and billable amounts with `report`. It shares its data between computers through Dropbox and shows the running task in the shell prompt. `--at` and `--ago` fix forgotten timers. CI checks Linux, macOS, and Windows on every push. See [TESTING.md](TESTING.md) for the cross-OS test plan; section 9 has the hands-on checks for Phase 6.
+**Status:** The MVP (Phases 1 to 6) is built. `tt` tracks time with `start`, `pause`, `resume`, `stop`, and `status`, fixes mistakes with `edit`, and adds up time and billable amounts with `report`. It shares its data between computers through Dropbox and shows the running task in the shell prompt. `--at` and `--ago` fix forgotten timers. CI checks Linux and Windows on every push. The macOS checks run [only when started by hand](#macos-checks), because of a lack of macOS runner availability. See [TESTING.md](TESTING.md) for the cross-OS test plan; section 9 has the hands-on checks for Phase 6.
 
 ## Install
 
@@ -21,6 +21,8 @@ install -m 755 tt-linux-x64 ~/.local/bin/tt
 ```
 
 **macOS (Apple Silicon):**
+
+Releases include a macOS executable, but it isn't tested on macOS before it's published, because of a lack of macOS runner availability (see [macOS checks](#macos-checks)).
 
 ```sh
 mkdir -p ~/.local/bin && install -m 755 tt-darwin-arm64 ~/.local/bin/tt
@@ -244,7 +246,8 @@ TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
 | `src/web/` | The web app: `server.ts` (`tt web`: Bun.serve), `routes.ts` and `api.ts` (the JSON API), and the page (`index.html`, `app.ts`, `style.css`) |
 | `scripts/build.ts` | `bun build --compile` wrapper for all targets |
 | `test/` | Unit tests and end-to-end tests (PTY-driven menu tests on Linux/macOS) |
-| `.github/workflows/compat.yml` | CI on Linux, macOS and Windows (see PLAN.md, Phase 2) |
+| `.github/workflows/compat.yml` | CI on Linux and Windows, and releases (see PLAN.md, Phase 2) |
+| `.github/workflows/macos.yml` | The macOS checks, run only by hand (see [macOS checks](#macos-checks)) |
 | `scripts/ci/` | Checks used by CI: smoke tests, `tt prompt` and `tt init` per shell, macOS signing, and test data for them. They also run locally and never touch your real data or settings. |
 
 ## CI
@@ -252,15 +255,29 @@ TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
 Every push and pull request runs `compat`. It has three stages of checks, and on `main` a release after them:
 
 - **build:** type check, tests, and cross-compiling the 3 supported executables on Linux.
-- **native:** tests and a native build on each OS.
-- **shipped:** tests of the executable built on Linux, on each OS, as it would ship.
-- **release:** on a push to `main`, if everything above passed, publishes those same executables (see [Releases](#releases)).
+- **native:** tests and a native build on Linux and on Windows.
+- **shipped:** tests of the executables built on Linux, as they would ship, on Linux and on Windows.
+- **release:** on a push to `main`, if everything above passed, publishes those same executables, including the untested macOS one (see [Releases](#releases)).
 
-The job summaries show the macOS signing result, the shell checks for `tt prompt` and `tt init`, and `tt bench 50` timings with a few years' worth of data.
+The job summaries show the shell checks for `tt prompt` and `tt init`, and `tt bench 50` timings with a few years' worth of data.
+
+### macOS checks
+
+**The macOS checks don't run automatically, because of a lack of macOS runner availability.** On GitHub Actions' free plan, macOS jobs often wait a very long time for a runner or time out, which held up CI and every release. So they have their own workflow, `macos`, which runs only when you start it, from the repository's Actions tab or with:
+
+```sh
+gh workflow run macos.yml --ref main      # or a release's tag, such as --ref v1.2.3
+```
+
+- It cross-compiles the macOS executable on Linux, then runs the native and shipped checks on macOS. Its job summaries also show the macOS signing result.
+- Its result doesn't affect `compat` or releases. A release's macOS executable is published untested.
+- Given a release's tag, it tests a new build of that release's commit, not the published file. That build reports the version in `package.json`, which can be lower than the release's. Tags from before this workflow existed can't be used.
+- Run it after changes that could behave differently on macOS, such as to menus, paths, shell setup, the build, or the Bun version, and before installing a release on a Mac.
+- Starting it again on the same branch or tag cancels the earlier run.
 
 ## Releases
 
-Each push to `main` that passes `compat` becomes a GitHub release, tagged `vX.Y.Z`. Versions follow [semantic versioning](https://semver.org):
+Each push to `main` that passes `compat` becomes a GitHub release, tagged `vX.Y.Z`. That doesn't include the [macOS checks](#macos-checks). Versions follow [semantic versioning](https://semver.org):
 
 | The change | Version | What to do before committing |
 |---|---|---|

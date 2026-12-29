@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Publishes the executables that CI tested as a GitHub release of HEAD.
+# Publishes the executables that CI built as a GitHub release of HEAD. CI has
+# tested the Linux and Windows ones. macOS is tested only by hand (macos.yml).
 #
 #   scripts/ci/publish-release.sh <version> <folder with the executables>
 #
