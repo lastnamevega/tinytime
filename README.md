@@ -6,11 +6,10 @@ A personal time-tracking CLI. Design and build order: [PLAN.md](PLAN.md).
 
 ## Install
 
-Get the executable for each computer from CI, which keeps it for 14 days, or build it yourself (see [Build](#build)):
+Get the executable for each computer from the [latest release](https://github.com/lastnamevega/tinytime/releases/latest), or build it yourself (see [Build](#build)):
 
 ```sh
-gh run list -R lastnamevega/tinytime --branch main --limit 5
-gh run download <run-id> -R lastnamevega/tinytime -n tt-windows-x64   # or tt-linux-x64, tt-darwin-arm64
+gh release download -R lastnamevega/tinytime --clobber -p tt-windows-x64.exe   # or tt-linux-x64, tt-darwin-arm64
 ```
 
 Then put it on the PATH as `tt` (or `tt.exe`).
@@ -250,10 +249,28 @@ TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
 
 ## CI
 
-Every push and pull request runs `compat`. It has three stages:
+Every push and pull request runs `compat`. It has three stages of checks, and on `main` a release after them:
 
 - **build:** type check, tests, and cross-compiling the 3 supported executables on Linux.
 - **native:** tests and a native build on each OS.
 - **shipped:** tests of the executable built on Linux, on each OS, as it would ship.
+- **release:** on a push to `main`, if everything above passed, publishes those same executables (see [Releases](#releases)).
 
 The job summaries show the macOS signing result, the shell checks for `tt prompt` and `tt init`, and `tt bench 50` timings with a few years' worth of data.
+
+## Releases
+
+Each push to `main` that passes `compat` becomes a GitHub release, tagged `vX.Y.Z`. Versions follow [semantic versioning](https://semver.org):
+
+| The change | Version | What to do before committing |
+|---|---|---|
+| A fix, or anything else compatible that adds no feature | Patch: 0.2.0 → 0.2.1 | Nothing |
+| A new feature | Minor: 0.2.1 → 0.3.0 | `bun pm version minor --no-git-tag-version` |
+| A breaking change | Major: 0.3.0 → 1.0.0 (while below 1.0.0, a minor is enough) | `bun pm version major --no-git-tag-version` |
+
+- The release uses the version in `package.json` if it's higher than the newest release tag. Otherwise it adds one to that tag's patch number.
+- CI never commits, so `package.json` holds the last version set by hand. `tt version` shows that when run from source or built locally. Released executables show their release's version.
+- A push that fails CI isn't released and uses up no version. The next one that passes includes its commits.
+- CI runs once per push, on its newest commit. Push commits one at a time for a release of each.
+- Runs on `main` take turns, so releases come out in order. Re-running a commit that's already in a release doesn't release it again.
+- Don't push `v` tags by hand. CI creates them.

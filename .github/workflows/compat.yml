@@ -1,4 +1,5 @@
-# Phase 2 compatibility checks (PLAN.md, "Phase 2: Repository and CI").
+# Phase 2 compatibility checks (PLAN.md, "Phase 2: Repository and CI"), and a
+# release of each push to main that passes them (README, "Releases").
 #
 #   build    Linux x64: type check, unit tests, cross-compile the three
 #            supported executables and upload them.
@@ -7,6 +8,9 @@
 #   shipped  Each OS: the executable built on Linux, tested as it ships:
 #            macOS signing, smoke checks, end-to-end (PTY) tests, `tt prompt`
 #            from every shell, and `tt bench 50` in the job summary.
+#   release  Pushes to main, once every job above has passed: publishes the
+#            executables that `shipped` tested. Their version is set in
+#            `build`, before they're compiled.
 
 name: compat
 
@@ -18,9 +22,13 @@ on:
 permissions:
   contents: read
 
+# On main, runs wait their turn and none is cancelled: each commit gets its
+# release, and sees the previous one's tag when choosing a version. Elsewhere a
+# new push cancels the old run. (`queue: max` can't be combined with cancelling.)
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  queue: ${{ github.ref == 'refs/heads/main' && 'max' || 'single' }}
 
 env:
   BUN_VERSION: 1.4.5
@@ -34,8 +42,12 @@ jobs:
     name: Build (Linux x64)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }} # empty: nothing to release
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the history and tags, to choose the version
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ env.BUN_VERSION }}
@@ -44,6 +56,15 @@ jobs:
         run: bun run typecheck
       - name: Unit and end-to-end tests (source)
         run: bun test
+      - name: Set the release version
+        id: version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          version=$(bun scripts/ci/release-version.ts)
+          [ -n "$version" ] || exit 0
+          bun pm pkg set version="$version"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          echo "Version: $version" >>"$GITHUB_STEP_SUMMARY"
       - name: Cross-compile the supported executables
         run: bun run build:supported
       - uses: actions/upload-artifact@v7
@@ -192,3 +213,31 @@ jobs:
             echo
             echo '</details>'
           } >>"$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Release
+    needs: [build, native, shipped]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # to create the tag and the release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: tt-*
+          path: release
+          merge-multiple: true
+      - name: Publish the release
+        run: bash scripts/ci/publish-release.sh "$VERSION" release
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

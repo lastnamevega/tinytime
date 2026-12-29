@@ -154,7 +154,7 @@ Record whether SmartScreen or Defender showed a warning, and how long the **very
 
 | # | Step | Expected |
 |---|---|---|
-| S1 | `tt --version` | `tt 0.1.0 (bun 1.4.5, <os>-<arch>)` |
+| S1 | `tt --version` | `tt <version> (bun 1.4.5, <os>-<arch>)` |
 | S2 | `tt --help` | Help text lists start, pause, resume, stop, status, edit, report, prompt, doctor, bench, version, and help, with every accepted form of version and help |
 | S3 | `tt doctor` | All rows filled in. **`unicode test` shows ▶ ✔ ✖ ● ○ │ └ — é ü as real symbols, not `?` or boxes.** The `shell` row matches what you're using. `time zone` and `local time` are correct, and the time has AM or PM. |
 | S4 | `tt frobnicate`, then print the exit code (see table below) | Error on stderr, exit code `2` |
