@@ -15,7 +15,12 @@ import {
   type Session,
   type Task,
 } from "./tasks";
-import { formatDate, formatDateTime, formatLocal, parseLocalTime } from "./time";
+import {
+  formatDate,
+  formatDateTime,
+  formatLocal,
+  parseLocalTime,
+} from "./time";
 
 export type Option = { value: string; label: string; hint?: string };
 
@@ -38,12 +43,21 @@ export function pickOptions(tasks: Task[], now = new Date()): Option[] {
  */
 export function taskOption(t: Task, now: Date): Option {
   const end = t.sessions.at(-1)?.end;
-  const paused = end && t.status !== "done" ? ` · paused at ${formatLocal(new Date(end), now)}` : "";
-  return { value: t.id, label: t.name, hint: `${t.project} · ${formatElapsed(elapsedMs(t, now))}${paused}` };
+  const paused =
+    end && t.status !== "done"
+      ? ` · paused at ${formatLocal(new Date(end), now)}`
+      : "";
+  return {
+    value: t.id,
+    label: t.name,
+    hint: `${t.project} · ${formatElapsed(elapsedMs(t, now))}${paused}`,
+  };
 }
 
-export const statusText = (t: Task) => (isRunning(t) ? "running" : t.status === "done" ? "done" : "paused");
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+export const statusText = (t: Task) =>
+  isRunning(t) ? "running" : t.status === "done" ? "done" : "paused";
+export const plural = (n: number, word: string) =>
+  `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // --- Several tasks at once (tt edit --bulk) ---
 
@@ -54,11 +68,14 @@ export function inCommon<T>(tasks: Task[], get: (t: Task) => T): T | undefined {
 }
 
 /** The rates of several tasks, as "$85.00/hr", "none", or "mixed". */
-export const ratesText = (tasks: Task[]) => inCommon(tasks, (t) => (t.rate ? formatRate(t.rate) : "none")) ?? "mixed";
+export const ratesText = (tasks: Task[]) =>
+  inCommon(tasks, (t) => (t.rate ? formatRate(t.rate) : "none")) ?? "mixed";
 
 /** Several tasks in one line, as "3 tasks · Website · paused · 4:30:00". */
 export function bulkSummary(tasks: Task[], now: Date): string {
-  const project = inCommon(tasks, (t) => t.project) ?? plural(new Set(tasks.map((t) => t.project)).size, "project");
+  const project =
+    inCommon(tasks, (t) => t.project) ??
+    plural(new Set(tasks.map((t) => t.project)).size, "project");
   const status = inCommon(tasks, statusText) ?? "mixed statuses";
   const total = tasks.reduce((sum, t) => sum + elapsedMs(t, now), 0);
   return `${plural(tasks.length, "task")} · ${project} · ${status} · ${formatElapsed(total)}`;
@@ -70,7 +87,9 @@ export const changesAny = (tasks: Task[], changes: BulkChanges, now: Date) =>
 
 /** A long list cut to its first lines, so it doesn't fill the screen. */
 export const firstLines = (lines: string[], max = 10) =>
-  lines.length <= max ? lines : [...lines.slice(0, max), `…and ${lines.length - max} more`];
+  lines.length <= max
+    ? lines
+    : [...lines.slice(0, max), `…and ${lines.length - max} more`];
 
 // --- Times ---
 
@@ -79,8 +98,13 @@ export const firstLines = (lines: string[], max = 10) =>
  * formatDateTime(current); if it's left as it was, it's kept exactly (with its
  * seconds). A time typed without a date is on the same day as `day`.
  */
-export function resolveTime(input: string, current: string | null, day: Date): string | { error: string } {
-  if (current !== null && input.trim() === formatDateTime(new Date(current))) return current;
+export function resolveTime(
+  input: string,
+  current: string | null,
+  day: Date,
+): string | { error: string } {
+  if (current !== null && input.trim() === formatDateTime(new Date(current)))
+    return current;
   const parsed = parseLocalTime(input, day);
   return typeof parsed === "string" ? { error: parsed } : parsed.toISOString();
 }

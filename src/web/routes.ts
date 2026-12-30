@@ -18,22 +18,40 @@ function action<T>(run: (body: any, req: Request) => T | Promise<T>): Handler {
       try {
         body = await req.json();
       } catch {
-        return Response.json({ error: "the request isn't valid JSON" }, { status: 400 });
+        return Response.json(
+          { error: "the request isn't valid JSON" },
+          { status: 400 },
+        );
       }
       if (typeof body !== "object" || body === null) body = {};
     }
     try {
       const result = await run(body, req);
-      return Response.json(Array.isArray(result) ? { lines: result } : typeof result === "string" ? { text: result } : result);
+      return Response.json(
+        Array.isArray(result)
+          ? { lines: result }
+          : typeof result === "string"
+            ? { text: result }
+            : result,
+      );
     } catch (err) {
       if (err instanceof Exit)
-        return Response.json({ error: err.message, code: err.code }, { status: err.code === 2 ? 400 : 409 });
-      return Response.json({ error: err instanceof Error ? err.message : String(err), code: 1 }, { status: 409 });
+        return Response.json(
+          { error: err.message, code: err.code },
+          { status: err.code === 2 ? 400 : 409 },
+        );
+      return Response.json(
+        { error: err instanceof Error ? err.message : String(err), code: 1 },
+        { status: 409 },
+      );
     }
   };
 }
 
-export const API_ROUTES: Record<string, Partial<Record<"GET" | "POST", Handler>>> = {
+export const API_ROUTES: Record<
+  string,
+  Partial<Record<"GET" | "POST", Handler>>
+> = {
   "/api/state": { GET: action(() => api.getState()) },
   "/api/start": { POST: action(api.start) },
   "/api/pause": { POST: action(api.pause) },
@@ -45,7 +63,9 @@ export const API_ROUTES: Record<string, Partial<Record<"GET" | "POST", Handler>>
   "/api/delete/bulk": { POST: action(api.deleteBulkEdit) },
   "/api/report": { POST: action(api.report) },
   "/api/setup": { GET: action(() => api.setupInfo()), POST: action(api.setup) },
-  "/api/setup/folder": { POST: action((body) => api.setupFolder(String(body.folder ?? ""))) },
+  "/api/setup/folder": {
+    POST: action((body) => api.setupFolder(String(body.folder ?? ""))),
+  },
   "/api/doctor": { GET: action(() => api.doctor()) },
   "/api/bench": { POST: action(api.runBench) },
 };
@@ -69,7 +89,8 @@ export function allowed(req: Request): boolean {
 
 /** The routes as Bun.serve takes them, each behind `allowed`. */
 export function guardedRoutes() {
-  const forbidden = () => Response.json({ error: "forbidden" }, { status: 403 });
+  const forbidden = () =>
+    Response.json({ error: "forbidden" }, { status: 403 });
   return Object.fromEntries(
     Object.entries(API_ROUTES).map(([route, methods]) => [
       route,

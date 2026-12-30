@@ -1,6 +1,6 @@
 {
   "name": "tinytime",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "TinyTime (tt): a personal time-tracking CLI",
   "type": "module",
   "private": true,

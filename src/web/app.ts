@@ -37,7 +37,13 @@ import {
   type Session,
   type Task,
 } from "../tasks";
-import { DATE_FORMAT_HINT, formatDateTime, formatSession, parseLocalDate, TIME_FORMAT_HINT } from "../time";
+import {
+  DATE_FORMAT_HINT,
+  formatDateTime,
+  formatSession,
+  parseLocalDate,
+  TIME_FORMAT_HINT,
+} from "../time";
 import type { SetupInfo, SetupResult, State } from "./api";
 
 // --- Small DOM helpers ---
@@ -45,13 +51,24 @@ import type { SetupInfo, SetupResult, State } from "./api";
 type Child = Node | string | number | null | undefined | false | Child[];
 type Props = Record<string, unknown>;
 
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
+function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Props = {},
+  ...children: Child[]
+): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
     if (value === undefined || value === null || value === false) continue;
-    if (key.startsWith("on") && typeof value === "function") el.addEventListener(key.slice(2), value as EventListener);
+    if (key.startsWith("on") && typeof value === "function")
+      el.addEventListener(key.slice(2), value as EventListener);
     else if (key === "class") el.className = String(value);
-    else if (key === "value" || key === "checked" || key === "disabled" || key === "selected") (el as any)[key] = value;
+    else if (
+      key === "value" ||
+      key === "checked" ||
+      key === "disabled" ||
+      key === "selected"
+    )
+      (el as any)[key] = value;
     else el.setAttribute(key, value === true ? "" : String(value));
   }
   append(el, children);
@@ -62,7 +79,9 @@ function append(el: Node, children: Child[]) {
   for (const c of children) {
     if (Array.isArray(c)) append(el, c);
     else if (c !== null && c !== undefined && c !== false)
-      el.appendChild(typeof c === "object" ? c : document.createTextNode(String(c)));
+      el.appendChild(
+        typeof c === "object" ? c : document.createTextNode(String(c)),
+      );
   }
 }
 
@@ -71,13 +90,22 @@ const lines = (text: string[]) => h("pre", {}, text.join("\n"));
 
 let nextId = 0;
 /** A label for the control that follows it. */
-function labelFor<T extends HTMLElement>(label: Child, control: T): [HTMLLabelElement, T] {
+function labelFor<T extends HTMLElement>(
+  label: Child,
+  control: T,
+): [HTMLLabelElement, T] {
   control.id ||= `field-${++nextId}`;
   return [h("label", { for: control.id }, label), control];
 }
 
 /** A labelled text box, kept in `store[key]`. */
-function textField(label: Child, store: Record<string, any>, key: string, opts: Props = {}, onInput?: () => void) {
+function textField(
+  label: Child,
+  store: Record<string, any>,
+  key: string,
+  opts: Props = {},
+  onInput?: () => void,
+) {
   return labelFor(
     label,
     h("input", {
@@ -124,13 +152,25 @@ function choiceList(
 
 class ApiError extends Error {}
 
-async function call<T = { lines: string[] }>(url: string, body?: unknown): Promise<T> {
+async function call<T = { lines: string[] }>(
+  url: string,
+  body?: unknown,
+): Promise<T> {
   const res = await fetch(
     url,
-    body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
+    body === undefined
+      ? {}
+      : {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        },
   );
-  const data = await res.json().catch(() => ({ error: `the server answered ${res.status}` }));
-  if (!res.ok) throw new ApiError(data.error ?? `the server answered ${res.status}`);
+  const data = await res
+    .json()
+    .catch(() => ({ error: `the server answered ${res.status}` }));
+  if (!res.ok)
+    throw new ApiError(data.error ?? `the server answered ${res.status}`);
   return data as T;
 }
 
@@ -138,7 +178,15 @@ async function call<T = { lines: string[] }>(url: string, body?: unknown): Promi
 function showOutput(text: string[], failed = false) {
   const out = $("output");
   out.replaceChildren(
-    h("button", { class: "close", title: "Dismiss", onclick: () => out.replaceChildren() }, "×"),
+    h(
+      "button",
+      {
+        class: "close",
+        title: "Dismiss",
+        onclick: () => out.replaceChildren(),
+      },
+      "×",
+    ),
     lines(failed ? text.map((l) => `tt: ${l}`) : text),
   );
   out.classList.toggle("failed", failed);
@@ -162,7 +210,13 @@ function ask(message: string, defaultYes = false): Promise<boolean> {
   dialog.returnValue = "";
   dialog.showModal();
   $(defaultYes ? "confirm-yes" : "confirm-no").focus();
-  return new Promise((resolve) => dialog.addEventListener("close", () => resolve(dialog.returnValue === "yes"), { once: true }));
+  return new Promise((resolve) =>
+    dialog.addEventListener(
+      "close",
+      () => resolve(dialog.returnValue === "yes"),
+      { once: true },
+    ),
+  );
 }
 
 // --- State and tabs ---
@@ -181,14 +235,21 @@ type Tab = keyof typeof TABS;
 const NEEDS_DATA: Tab[] = ["track", "edit", "report"];
 
 let state: State | undefined;
-let tab: Tab = (location.hash.slice(1) as Tab) in TABS ? (location.hash.slice(1) as Tab) : "track";
+let tab: Tab =
+  (location.hash.slice(1) as Tab) in TABS
+    ? (location.hash.slice(1) as Tab)
+    : "track";
 
 async function refresh(full = true) {
   try {
     state = await call<State>("/api/state");
   } catch (err) {
     $("banners").replaceChildren(
-      h("div", { class: "banner error" }, `Can't reach the TinyTime server: ${(err as Error).message}`),
+      h(
+        "div",
+        { class: "banner error" },
+        `Can't reach the TinyTime server: ${(err as Error).message}`,
+      ),
     );
     return;
   }
@@ -200,20 +261,42 @@ async function refresh(full = true) {
 function renderChrome() {
   if (!state) return;
   const prompt = $("prompt");
-  prompt.textContent = state.prompt.text || (state.setUp ? "no timer running" : "not set up");
-  prompt.classList.toggle("running", !!state.prompt.text && state.prompt.text !== "tt?");
-  document.title = state.prompt.text ? `${state.prompt.text} · TinyTime` : "TinyTime";
+  prompt.textContent =
+    state.prompt.text || (state.setUp ? "no timer running" : "not set up");
+  prompt.classList.toggle(
+    "running",
+    !!state.prompt.text && state.prompt.text !== "tt?",
+  );
+  document.title = state.prompt.text
+    ? `${state.prompt.text} · TinyTime`
+    : "TinyTime";
 
   $("nav").replaceChildren(
     ...Object.entries(TABS).map(([key, label]) =>
-      h("button", { class: key === tab ? "active" : "", onclick: () => switchTab(key as Tab) }, label),
+      h(
+        "button",
+        {
+          class: key === tab ? "active" : "",
+          onclick: () => switchTab(key as Tab),
+        },
+        label,
+      ),
     ),
   );
 
   const banners: Child[] = [];
-  if (state.configError) banners.push(h("div", { class: "banner error" }, `tt: ${state.configError}`));
+  if (state.configError)
+    banners.push(
+      h("div", { class: "banner error" }, `tt: ${state.configError}`),
+    );
   if (state.unreadable.length)
-    banners.push(h("div", { class: "banner warn" }, `tt: skipped unreadable data: ${state.unreadable.join(", ")}`));
+    banners.push(
+      h(
+        "div",
+        { class: "banner warn" },
+        `tt: skipped unreadable data: ${state.unreadable.join(", ")}`,
+      ),
+    );
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (browserZone !== state.timeZone) {
     banners.push(
@@ -281,35 +364,71 @@ function trackView(): Node {
   const paused = pausedTasks(tasks);
   const now = new Date();
 
-  const status = h("section", { class: "panel" }, h("h2", {}, "Status"), h("div", { id: "status-lines" }, lines(state!.status)));
+  const status = h(
+    "section",
+    { class: "panel" },
+    h("h2", {}, "Status"),
+    h("div", { id: "status-lines" }, lines(state!.status)),
+  );
 
   const when = h(
     "section",
     { class: "panel" },
-    h("h2", {}, "When ", h("span", { class: "hint" }, "(optional: for a forgotten timer; leave both empty for now)")),
+    h(
+      "h2",
+      {},
+      "When ",
+      h(
+        "span",
+        { class: "hint" },
+        "(optional: for a forgotten timer; leave both empty for now)",
+      ),
+    ),
     h(
       "div",
       { class: "grid" },
       h(
         "div",
         {},
-        textField(["At ", h("span", { class: "hint" }, "9:15 AM, 2pm, 14:30 or 2026-12-10 4:45 PM")], track, "at", {
-          placeholder: "now",
-        }),
+        textField(
+          [
+            "At ",
+            h(
+              "span",
+              { class: "hint" },
+              "9:15 AM, 2pm, 14:30 or 2026-12-10 4:45 PM",
+            ),
+          ],
+          track,
+          "at",
+          {
+            placeholder: "now",
+          },
+        ),
       ),
       h(
         "div",
         {},
-        textField(["Ago ", h("span", { class: "hint" }, "20m, 1h, 1h30m or 1:30")], track, "ago", { placeholder: "now" }),
+        textField(
+          ["Ago ", h("span", { class: "hint" }, "20m, 1h, 1h30m or 1:30")],
+          track,
+          "ago",
+          { placeholder: "now" },
+        ),
       ),
     ),
-    h("p", { class: "hint" }, "Applies to Start, Pause, Resume and Stop. Without AM or PM, a time is 24-hour."),
+    h(
+      "p",
+      { class: "hint" },
+      "Applies to Start, Pause, Resume and Stop. Without AM or PM, a time is 24-hour.",
+    ),
   );
 
   // Start
   const recent = cloneCandidates(tasks);
   const choice = recent.length
-    ? track.choice && (track.choice === NEW || recent.some((t) => t.id === track.choice))
+    ? track.choice &&
+      (track.choice === NEW || recent.some((t) => t.id === track.choice))
       ? track.choice
       : recent[0]!.id
     : NEW;
@@ -342,7 +461,9 @@ function trackView(): Node {
     );
   }
   if (choice === NEW) {
-    startForm.push(...textField("Task name", track, "name", { placeholder: "Name" }));
+    startForm.push(
+      ...textField("Task name", track, "name", { placeholder: "Name" }),
+    );
     if (projects.length) {
       startForm.push(
         ...labelFor(
@@ -355,15 +476,34 @@ function trackView(): Node {
                 render();
               },
             },
-            [...projects.map((p, i) => ({ value: String(i), label: p })), { value: NEW, label: "New project…" }].map((o) =>
-              h("option", { value: o.value, selected: o.value === project }, o.label),
+            [
+              ...projects.map((p, i) => ({ value: String(i), label: p })),
+              { value: NEW, label: "New project…" },
+            ].map((o) =>
+              h(
+                "option",
+                { value: o.value, selected: o.value === project },
+                o.label,
+              ),
             ),
           ),
         ),
       );
     }
-    if (project === NEW) startForm.push(...textField("Project name", track, "newProject", { placeholder: "Project" }));
-    startForm.push(...textField(`Billable rate (${RATE_HINT}, or empty for none)`, track, "rate", { placeholder: "none" }));
+    if (project === NEW)
+      startForm.push(
+        ...textField("Project name", track, "newProject", {
+          placeholder: "Project",
+        }),
+      );
+    startForm.push(
+      ...textField(
+        `Billable rate (${RATE_HINT}, or empty for none)`,
+        track,
+        "rate",
+        { placeholder: "none" },
+      ),
+    );
   }
 
   async function doStart() {
@@ -372,7 +512,8 @@ function trackView(): Node {
     if (track.choice !== NEW) body = { cloneId: track.choice };
     else {
       const name = track.name.trim();
-      const projectName = project === NEW ? track.newProject.trim() : projects[Number(project)];
+      const projectName =
+        project === NEW ? track.newProject.trim() : projects[Number(project)];
       const rate = track.rate.trim() ? parseRate(track.rate) : undefined;
       track.error = !name
         ? "Name can't be empty"
@@ -385,10 +526,17 @@ function trackView(): Node {
       body = { name, project: projectName, rate: track.rate };
     }
     await run(
-      () => call("/api/start", { ...body, ...timeOptions() }).then((r) => r.lines),
+      () =>
+        call("/api/start", { ...body, ...timeOptions() }).then((r) => r.lines),
       () => {
         clearTime();
-        Object.assign(track, { name: "", rate: "", newProject: "", choice: undefined, project: undefined });
+        Object.assign(track, {
+          name: "",
+          rate: "",
+          newProject: "",
+          choice: undefined,
+          project: undefined,
+        });
       },
     );
   }
@@ -396,17 +544,34 @@ function trackView(): Node {
   const start = h(
     "section",
     { class: "panel" },
-    h("h2", {}, "Start ", h("span", { class: "hint" }, "pauses the running task")),
+    h(
+      "h2",
+      {},
+      "Start ",
+      h("span", { class: "hint" }, "pauses the running task"),
+    ),
     startForm,
     track.error && h("div", { class: "field-error" }, track.error),
-    h("div", { class: "row" }, h("button", { class: "primary", onclick: doStart }, "Start")),
+    h(
+      "div",
+      { class: "row" },
+      h("button", { class: "primary", onclick: doStart }, "Start"),
+    ),
   );
 
   // Pause, resume, stop
   const resumeId =
-    paused.length > 1 ? (paused.some((t) => t.id === track.resumeId) ? track.resumeId : paused[0]!.id) : paused[0]?.id;
+    paused.length > 1
+      ? paused.some((t) => t.id === track.resumeId)
+        ? track.resumeId
+        : paused[0]!.id
+      : paused[0]?.id;
   const stopId =
-    !running.length && paused.length ? (paused.some((t) => t.id === track.stopId) ? track.stopId : paused[0]!.id) : undefined;
+    !running.length && paused.length
+      ? paused.some((t) => t.id === track.stopId)
+        ? track.stopId
+        : paused[0]!.id
+      : undefined;
   const clock = h(
     "section",
     { class: "panel" },
@@ -414,8 +579,22 @@ function trackView(): Node {
     h(
       "div",
       { class: "row" },
-      h("button", { onclick: () => run(() => call("/api/pause", timeOptions()).then((r) => r.lines), clearTime) }, "Pause"),
-      h("span", { class: "hint" }, "Stop the clock; the task stays in progress"),
+      h(
+        "button",
+        {
+          onclick: () =>
+            run(
+              () => call("/api/pause", timeOptions()).then((r) => r.lines),
+              clearTime,
+            ),
+        },
+        "Pause",
+      ),
+      h(
+        "span",
+        { class: "hint" },
+        "Stop the clock; the task stays in progress",
+      ),
     ),
     paused.length > 1 && [
       h("label", {}, "Resume which task?"),
@@ -433,7 +612,16 @@ function trackView(): Node {
       { class: "row" },
       h(
         "button",
-        { onclick: () => run(() => call("/api/resume", { id: resumeId, ...timeOptions() }).then((r) => r.lines), clearTime) },
+        {
+          onclick: () =>
+            run(
+              () =>
+                call("/api/resume", { id: resumeId, ...timeOptions() }).then(
+                  (r) => r.lines,
+                ),
+              clearTime,
+            ),
+        },
         paused.length === 1 ? `Resume "${paused[0]!.name}"` : "Resume",
       ),
       h("span", { class: "hint" }, "Continue a paused task"),
@@ -454,7 +642,16 @@ function trackView(): Node {
       { class: "row" },
       h(
         "button",
-        { onclick: () => run(() => call("/api/stop", { id: stopId, ...timeOptions() }).then((r) => r.lines), clearTime) },
+        {
+          onclick: () =>
+            run(
+              () =>
+                call("/api/stop", { id: stopId, ...timeOptions() }).then(
+                  (r) => r.lines,
+                ),
+              clearTime,
+            ),
+        },
         stopId ? "Mark as done" : "Stop",
       ),
       h("span", { class: "hint" }, "Stop the clock and mark the task done"),
@@ -525,8 +722,14 @@ function editView(): Node {
 
 function taskPicker(): Node {
   const tasks = state!.tasks;
-  if (!tasks.length) return h("section", { class: "panel" }, h("p", {}, "There are no tasks to edit."));
-  for (const id of bulk.selected) if (!tasks.some((t) => t.id === id)) bulk.selected.delete(id);
+  if (!tasks.length)
+    return h(
+      "section",
+      { class: "panel" },
+      h("p", {}, "There are no tasks to edit."),
+    );
+  for (const id of bulk.selected)
+    if (!tasks.some((t) => t.id === id)) bulk.selected.delete(id);
   // Only the list and the selection bar are redrawn, so the search box keeps
   // its focus and the list its place.
   const list = h("div", { class: "choices" });
@@ -534,13 +737,22 @@ function taskPicker(): Node {
   const shownOptions = () => {
     const q = ed.query.trim().toLowerCase();
     return pickOptions(tasks).filter(
-      (o) => !q || o.label.toLowerCase().includes(q) || (o.hint ?? "").toLowerCase().includes(q),
+      (o) =>
+        !q ||
+        o.label.toLowerCase().includes(q) ||
+        (o.hint ?? "").toLowerCase().includes(q),
     );
   };
   let shown: Option[] = [];
-  const editSelected = h("button", { onclick: () => openBulk(tasks.filter((t) => bulk.selected.has(t.id))) });
+  const editSelected = h("button", {
+    onclick: () => openBulk(tasks.filter((t) => bulk.selected.has(t.id))),
+  });
   const count = h("span", { class: "hint", "aria-live": "polite" });
-  const clear = h("button", { onclick: () => selectAll(false, [...bulk.selected]) }, "Clear selection");
+  const clear = h(
+    "button",
+    { onclick: () => selectAll(false, [...bulk.selected]) },
+    "Clear selection",
+  );
   const all = h("input", {
     type: "checkbox",
     onchange: () =>
@@ -549,7 +761,13 @@ function taskPicker(): Node {
         shown.map((o) => o.value),
       ),
   });
-  bar.append(h("label", { class: "check" }, all, "Select all shown"), h("span", { style: "flex:1" }), count, clear, editSelected);
+  bar.append(
+    h("label", { class: "check" }, all, "Select all shown"),
+    h("span", { style: "flex:1" }),
+    count,
+    clear,
+    editSelected,
+  );
 
   const drawBar = () => {
     const n = bulk.selected.size;
@@ -558,9 +776,15 @@ function taskPicker(): Node {
     all.checked = !!shown.length && hidden === n - shown.length;
     all.indeterminate = !all.checked && n > hidden;
     count.textContent =
-      n < 2 ? "Select 2 or more tasks to edit them together" : hidden ? `${hidden} selected but not shown by this search` : "";
+      n < 2
+        ? "Select 2 or more tasks to edit them together"
+        : hidden
+          ? `${hidden} selected but not shown by this search`
+          : "";
     clear.hidden = !n;
-    editSelected.textContent = n ? `Edit ${plural(n, "selected task")}` : "Edit selected tasks";
+    editSelected.textContent = n
+      ? `Edit ${plural(n, "selected task")}`
+      : "Edit selected tasks";
     editSelected.disabled = n < 2;
     editSelected.classList.toggle("primary", n >= 2);
   };
@@ -576,14 +800,19 @@ function taskPicker(): Node {
             "aria-label": `Select ${o.label}, ${o.hint}`,
             checked: bulk.selected.has(o.value),
             onchange: (e: Event) => {
-              if ((e.target as HTMLInputElement).checked) bulk.selected.add(o.value);
+              if ((e.target as HTMLInputElement).checked)
+                bulk.selected.add(o.value);
               else bulk.selected.delete(o.value);
               drawBar();
             },
           }),
           h(
             "button",
-            { type: "button", class: "choice", onclick: () => openTask(tasks.find((t) => t.id === o.value)!) },
+            {
+              type: "button",
+              class: "choice",
+              onclick: () => openTask(tasks.find((t) => t.id === o.value)!),
+            },
             h("span", {}, o.label),
             h("span", { class: "hint" }, o.hint),
           ),
@@ -597,7 +826,9 @@ function taskPicker(): Node {
       if (on) bulk.selected.add(id);
       else bulk.selected.delete(id);
     }
-    [...list.querySelectorAll("input")].forEach((box, i) => (box.checked = bulk.selected.has(shown[i]!.value)));
+    [...list.querySelectorAll("input")].forEach(
+      (box, i) => (box.checked = bulk.selected.has(shown[i]!.value)),
+    );
     drawBar();
   };
   drawList();
@@ -611,7 +842,14 @@ function taskPicker(): Node {
     },
   });
   queueMicrotask(() => search.focus());
-  return h("section", { class: "panel" }, h("h2", {}, "Edit which task?"), search, bar, list);
+  return h(
+    "section",
+    { class: "panel" },
+    h("h2", {}, "Edit which task?"),
+    search,
+    bar,
+    list,
+  );
 }
 
 // Several tasks at once, as `tt edit --bulk`: everything but the times.
@@ -651,19 +889,27 @@ function openBulk(tasks: Task[]) {
 }
 
 /** The changes chosen so far, and what's wrong with them. */
-function bulkChanges(): { changes: BulkChanges; errors: { project: string; rate: string } } {
+function bulkChanges(): {
+  changes: BulkChanges;
+  errors: { project: string; rate: string };
+} {
   const changes: BulkChanges = {};
   const errors = { project: "", rate: "" };
   if (bulk.name.trim()) changes.name = bulk.name.trim();
   if (bulk.project !== KEEP) {
-    const project = bulk.project === NEW ? bulk.newProject.trim() : bulk.projects[Number(bulk.project)];
+    const project =
+      bulk.project === NEW
+        ? bulk.newProject.trim()
+        : bulk.projects[Number(bulk.project)];
     if (project) changes.project = project;
     else errors.project = "Project can't be empty";
   }
   if (bulk.status !== KEEP) changes.status = bulk.status as Task["status"];
   if (bulk.rate === "remove") changes.rate = null;
   if (bulk.rate === "set") {
-    const rate = bulk.newRate.trim() ? parseRate(bulk.newRate) : `Type a rate, ${RATE_HINT}`;
+    const rate = bulk.newRate.trim()
+      ? parseRate(bulk.newRate)
+      : `Type a rate, ${RATE_HINT}`;
     if (typeof rate === "string") errors.rate = rate;
     else changes.rate = rate;
   }
@@ -673,11 +919,29 @@ function bulkChanges(): { changes: BulkChanges; errors: { project: string; rate:
 function bulkEditor(originals: Task[]): Node {
   const count = originals.length;
   const head = h("h2");
-  const errors = { project: h("div", { class: "field-error" }), rate: h("div", { class: "field-error" }) };
-  const newProject = h("div", {}, textField("Project name", bulk, "newProject", { placeholder: "Project" }, () => sync()));
-  const newRate = h("div", {}, 
+  const errors = {
+    project: h("div", { class: "field-error" }),
+    rate: h("div", { class: "field-error" }),
+  };
+  const newProject = h(
+    "div",
+    {},
     textField(
-      [`Rate for all (${RATE_HINT}) `, h("span", { class: "hint" }, "a flat rate is charged for each task")],
+      "Project name",
+      bulk,
+      "newProject",
+      { placeholder: "Project" },
+      () => sync(),
+    ),
+  );
+  const newRate = h(
+    "div",
+    {},
+    textField(
+      [
+        `Rate for all (${RATE_HINT}) `,
+        h("span", { class: "hint" }, "a flat rate is charged for each task"),
+      ],
       bulk,
       "newRate",
       {},
@@ -705,7 +969,8 @@ function bulkEditor(originals: Task[]): Node {
     sync(); // enables the buttons again, even if the server couldn't be reached
   };
   const remove = async () => {
-    if (await ask(`Delete these ${count} tasks and all their time?`)) await send("/api/delete/bulk", {});
+    if (await ask(`Delete these ${count} tasks and all their time?`))
+      await send("/api/delete/bulk", {});
   };
 
   // Like the editor for one task, only these parts are redrawn while typing.
@@ -719,33 +984,67 @@ function bulkEditor(originals: Task[]): Node {
     newProject.hidden = bulk.project !== NEW;
     newRate.hidden = bulk.rate !== "set";
     preview.replaceChildren(
-      ...drafts.flatMap((t) => pickOptions([t], now)).map((o, i) =>
-        h(
-          "div",
-          { class: "preview" },
-          h("span", {}, o.label),
-          h("span", { class: "hint" }, o.hint, drafts[i]!.rate && ` · ${formatRate(drafts[i]!.rate)}`),
+      ...drafts
+        .flatMap((t) => pickOptions([t], now))
+        .map((o, i) =>
+          h(
+            "div",
+            { class: "preview" },
+            h("span", {}, o.label),
+            h(
+              "span",
+              { class: "hint" },
+              o.hint,
+              drafts[i]!.rate && ` · ${formatRate(drafts[i]!.rate)}`,
+            ),
+          ),
         ),
-      ),
     );
     const hasErrors = !!(problems.project || problems.rate);
     const changed = hasErrors || changesAny(originals, changes, now);
     actions.replaceChildren(
       ...(changed
         ? [
-            h("button", { class: "primary", disabled: hasErrors, onclick: () => send("/api/edit/bulk", { changes }) }, "Save changes"),
-            h("button", { onclick: () => close(["Cancelled. Nothing was changed."]) }, "Cancel"),
+            h(
+              "button",
+              {
+                class: "primary",
+                disabled: hasErrors,
+                onclick: () => send("/api/edit/bulk", { changes }),
+              },
+              "Save changes",
+            ),
+            h(
+              "button",
+              { onclick: () => close(["Cancelled. Nothing was changed."]) },
+              "Cancel",
+            ),
           ]
         : [
-            h("button", { class: "primary", onclick: () => close(["Nothing was changed."]) }, "Close"),
+            h(
+              "button",
+              {
+                class: "primary",
+                onclick: () => close(["Nothing was changed."]),
+              },
+              "Close",
+            ),
             h("span", { class: "hint" }, "nothing changed"),
           ]),
       h("span", { style: "flex:1" }),
-      h("button", { class: "error", onclick: remove }, `Delete these ${count} tasks…`),
+      h(
+        "button",
+        { class: "error", onclick: remove },
+        `Delete these ${count} tasks…`,
+      ),
     );
   };
 
-  const choose = (label: string, key: "project" | "status" | "rate", options: Option[]) =>
+  const choose = (
+    label: string,
+    key: "project" | "status" | "rate",
+    options: Option[],
+  ) =>
     labelFor(
       label,
       h(
@@ -756,11 +1055,20 @@ function bulkEditor(originals: Task[]): Node {
             sync();
           },
         },
-        options.map((o) => h("option", { value: o.value, selected: o.value === bulk[key] }, o.label)),
+        options.map((o) =>
+          h(
+            "option",
+            { value: o.value, selected: o.value === bulk[key] },
+            o.label,
+          ),
+        ),
       ),
     );
   /** "Each keeps its own", with what that is now. */
-  const keep = (now = "mixed") => ({ value: KEEP, label: `Each keeps its own (${now})` });
+  const keep = (now = "mixed") => ({
+    value: KEEP,
+    label: `Each keeps its own (${now})`,
+  });
 
   const fields = h(
     "section",
@@ -772,7 +1080,13 @@ function bulkEditor(originals: Task[]): Node {
       h(
         "div",
         {},
-        textField("Task name", bulk, "name", { placeholder: keep(inCommon(originals, (t) => t.name)).label }, () => sync()),
+        textField(
+          "Task name",
+          bulk,
+          "name",
+          { placeholder: keep(inCommon(originals, (t) => t.name)).label },
+          () => sync(),
+        ),
       ),
       h(
         "div",
@@ -790,7 +1104,10 @@ function bulkEditor(originals: Task[]): Node {
         {},
         choose("Status", "status", [
           keep(inCommon(originals, statusText)),
-          { value: "done", label: `Mark all as done${originals.some(isRunning) ? " (stops the timer)" : ""}` },
+          {
+            value: "done",
+            label: `Mark all as done${originals.some(isRunning) ? " (stops the timer)" : ""}`,
+          },
           { value: "in_progress", label: "Mark all as in progress" },
         ]),
       ),
@@ -812,12 +1129,26 @@ function bulkEditor(originals: Task[]): Node {
     "div",
     {},
     fields,
-    h("section", { class: "panel" }, h("h2", {}, "Selected tasks ", h("span", { class: "hint" }, "with these changes")), preview),
+    h(
+      "section",
+      { class: "panel" },
+      h(
+        "h2",
+        {},
+        "Selected tasks ",
+        h("span", { class: "hint" }, "with these changes"),
+      ),
+      preview,
+    ),
     h(
       "section",
       { class: "panel" },
       actions,
-      h("p", { class: "hint" }, 'Nothing is saved until "Save changes". To change times, edit one task at a time.'),
+      h(
+        "p",
+        { class: "hint" },
+        'Nothing is saved until "Save changes". To change times, edit one task at a time.',
+      ),
     ),
   );
 }
@@ -842,16 +1173,33 @@ function taskEditor(draft: Task, original: Task): Node {
   const sync = () => {
     const d = ed.draft!;
     head.textContent = `${d.name} · ${d.project} · ${statusText(d)} · ${formatElapsed(elapsedMs(d, new Date()))}`;
-    for (const [key, el] of Object.entries(errors)) el.textContent = ed.errors[key] ?? "";
+    for (const [key, el] of Object.entries(errors))
+      el.textContent = ed.errors[key] ?? "";
     const changed = editKey(d) !== editKey(original);
     const hasErrors = Object.values(ed.errors).some(Boolean);
     actions.replaceChildren(
       ...([
         changed
-          ? h("button", { class: "primary", disabled: hasErrors, onclick: save }, "Save changes")
-          : h("button", { class: "primary", onclick: () => closeEditor(["Nothing was changed."]) }, "Close"),
+          ? h(
+              "button",
+              { class: "primary", disabled: hasErrors, onclick: save },
+              "Save changes",
+            )
+          : h(
+              "button",
+              {
+                class: "primary",
+                onclick: () => closeEditor(["Nothing was changed."]),
+              },
+              "Close",
+            ),
         !changed && h("span", { class: "hint" }, "nothing changed"),
-        changed && h("button", { onclick: () => closeEditor(["Cancelled. Nothing was changed."]) }, "Cancel"),
+        changed &&
+          h(
+            "button",
+            { onclick: () => closeEditor(["Cancelled. Nothing was changed."]) },
+            "Cancel",
+          ),
         h("span", { style: "flex:1" }),
         h("button", { class: "error", onclick: remove }, "Delete this task…"),
       ].filter(Boolean) as Node[]),
@@ -862,9 +1210,12 @@ function taskEditor(draft: Task, original: Task): Node {
     if (!ed.errors.name) ed.draft = { ...ed.draft!, name: ed.name.trim() };
     sync();
   };
-  const newProject = () => ed.projectChoice === NEW || ed.projectChoice === "-1";
+  const newProject = () =>
+    ed.projectChoice === NEW || ed.projectChoice === "-1";
   const applyProject = () => {
-    const name = newProject() ? ed.newProject.trim() : projects[Number(ed.projectChoice)];
+    const name = newProject()
+      ? ed.newProject.trim()
+      : projects[Number(ed.projectChoice)];
     ed.errors.project = name ? "" : "Project can't be empty";
     if (name) ed.draft = { ...ed.draft!, project: name };
     sync();
@@ -872,7 +1223,8 @@ function taskEditor(draft: Task, original: Task): Node {
   const applyRate = () => {
     const rate = ed.rate.trim() ? parseRate(ed.rate) : undefined;
     ed.errors.rate = typeof rate === "string" ? rate : "";
-    if (typeof rate !== "string") ed.draft = { ...ed.draft!, rate: rate as Rate | undefined };
+    if (typeof rate !== "string")
+      ed.draft = { ...ed.draft!, rate: rate as Rate | undefined };
     sync();
   };
 
@@ -885,10 +1237,18 @@ function taskEditor(draft: Task, original: Task): Node {
         render(); // shows or hides the new project's name
       },
     },
-    [...projects.map((p, i) => ({ value: String(i), label: p })), { value: NEW, label: "New project…" }].map((o) =>
+    [
+      ...projects.map((p, i) => ({ value: String(i), label: p })),
+      { value: NEW, label: "New project…" },
+    ].map((o) =>
       h(
         "option",
-        { value: o.value, selected: o.value === ed.projectChoice || (o.value === NEW && ed.projectChoice === "-1") },
+        {
+          value: o.value,
+          selected:
+            o.value === ed.projectChoice ||
+            (o.value === NEW && ed.projectChoice === "-1"),
+        },
         o.label,
       ),
     ),
@@ -906,7 +1266,14 @@ function taskEditor(draft: Task, original: Task): Node {
   const remove = async () => {
     if (!(await ask(`Delete "${ed.draft!.name}" and all its time?`))) return;
     try {
-      closeEditor((await call("/api/delete", { id: original.id, updatedAt: original.updatedAt })).lines);
+      closeEditor(
+        (
+          await call("/api/delete", {
+            id: original.id,
+            updatedAt: original.updatedAt,
+          })
+        ).lines,
+      );
     } catch (err) {
       showOutput([(err as Error).message], true);
     }
@@ -920,20 +1287,51 @@ function taskEditor(draft: Task, original: Task): Node {
     h(
       "div",
       { class: "grid" },
-      h("div", {}, textField("Task name", ed, "name", {}, applyName), errors.name),
+      h(
+        "div",
+        {},
+        textField("Task name", ed, "name", {}, applyName),
+        errors.name,
+      ),
       h("div", {}, labelFor("Project", projectSelect)),
     ),
-    newProject() && textField("Project name", ed, "newProject", { placeholder: "Project" }, applyProject),
+    newProject() &&
+      textField(
+        "Project name",
+        ed,
+        "newProject",
+        { placeholder: "Project" },
+        applyProject,
+      ),
     errors.project,
-    textField(`Billable rate (${RATE_HINT}, or empty for none)`, ed, "rate", { placeholder: "none" }, applyRate),
+    textField(
+      `Billable rate (${RATE_HINT}, or empty for none)`,
+      ed,
+      "rate",
+      { placeholder: "none" },
+      applyRate,
+    ),
     errors.rate,
     h(
       "div",
       { class: "row" },
       draft.status === "done"
-        ? h("button", { onclick: () => set(withStatus(ed.draft!, "in_progress", new Date())) }, "Mark as in progress")
-        : h("button", { onclick: () => set(withStatus(ed.draft!, "done", new Date())) }, "Mark as done"),
-      draft.status !== "done" && isRunning(draft) && h("span", { class: "hint" }, "stops the timer"),
+        ? h(
+            "button",
+            {
+              onclick: () =>
+                set(withStatus(ed.draft!, "in_progress", new Date())),
+            },
+            "Mark as in progress",
+          )
+        : h(
+            "button",
+            { onclick: () => set(withStatus(ed.draft!, "done", new Date())) },
+            "Mark as done",
+          ),
+      draft.status !== "done" &&
+        isRunning(draft) &&
+        h("span", { class: "hint" }, "stops the timer"),
     ),
   );
   sync();
@@ -941,7 +1339,12 @@ function taskEditor(draft: Task, original: Task): Node {
   const sessions = h(
     "section",
     { class: "panel" },
-    h("h2", {}, "Times ", h("span", { class: "hint" }, plural(draft.sessions.length, "session"))),
+    h(
+      "h2",
+      {},
+      "Times ",
+      h("span", { class: "hint" }, plural(draft.sessions.length, "session")),
+    ),
     sessionList(draft),
   );
   return h(
@@ -949,12 +1352,19 @@ function taskEditor(draft: Task, original: Task): Node {
     {},
     fields,
     sessions,
-    h("section", { class: "panel" }, actions, h("p", { class: "hint" }, 'Nothing is saved until "Save changes".')),
+    h(
+      "section",
+      { class: "panel" },
+      actions,
+      h("p", { class: "hint" }, 'Nothing is saved until "Save changes".'),
+    ),
   );
 }
 
 function sessionList(draft: Task): Node {
-  const sorted = [...draft.sessions].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  const sorted = [...draft.sessions].sort(
+    (a, b) => Date.parse(a.start) - Date.parse(b.start),
+  );
   const now = new Date();
   const setSessions = (sessions: Session[]) => {
     ed.draft = { ...ed.draft!, sessions };
@@ -999,7 +1409,10 @@ function sessionList(draft: Task): Node {
     const start = resolveTime(ed.sessionStart, currentStart, startDay);
     const startMoved = typeof start === "string" && start !== currentStart;
     // Moving the start past the old end is fine if the end moves too.
-    if (startProblem && !(startMoved && startProblem === "A session can't end before it starts"))
+    if (
+      startProblem &&
+      !(startMoved && startProblem === "A session can't end before it starts")
+    )
       return fail(`Start: ${startProblem}`);
     if (typeof start !== "string") return fail(`Start: ${start.error}`);
     let end: string | null;
@@ -1007,11 +1420,21 @@ function sessionList(draft: Task): Node {
       end = null; // still running
     else {
       const currentEnd = s?.end ?? null;
-      const problem = timeProblem(ed.sessionEnd, currentEnd, new Date(start), (e) => ({ start, end: e }), others);
+      const problem = timeProblem(
+        ed.sessionEnd,
+        currentEnd,
+        new Date(start),
+        (e) => ({ start, end: e }),
+        others,
+      );
       if (problem) return fail(`End: ${problem}`);
       end = resolveTime(ed.sessionEnd, currentEnd, new Date(start)) as string;
     }
-    setSessions(typeof i === "number" ? sorted.map((o, j) => (j === i ? { start, end } : o)) : [...sorted, { start, end }]);
+    setSessions(
+      typeof i === "number"
+        ? sorted.map((o, j) => (j === i ? { start, end } : o))
+        : [...sorted, { start, end }],
+    );
   };
 
   const editor = (s: Session | undefined) =>
@@ -1021,12 +1444,20 @@ function sessionList(draft: Task): Node {
       h(
         "div",
         { class: "grid" },
-        h("div", {}, textField(`Start (${TIME_FORMAT_HINT})`, ed, "sessionStart", { placeholder: TIME_FORMAT_HINT })),
+        h(
+          "div",
+          {},
+          textField(`Start (${TIME_FORMAT_HINT})`, ed, "sessionStart", {
+            placeholder: TIME_FORMAT_HINT,
+          }),
+        ),
         h(
           "div",
           {},
           textField(
-            s && s.end === null ? "End (empty: keeps running; a time pauses the timer)" : `End (${TIME_FORMAT_HINT})`,
+            s && s.end === null
+              ? "End (empty: keeps running; a time pauses the timer)"
+              : `End (${TIME_FORMAT_HINT})`,
             ed,
             "sessionEnd",
             {
@@ -1040,7 +1471,15 @@ function sessionList(draft: Task): Node {
         "div",
         { class: "row" },
         h("button", { class: "primary", onclick: applyEdit }, "OK"),
-        h("button", { onclick: () => Object.assign(ed, { sessionEdit: undefined, sessionError: "" }) && render() }, "Back"),
+        h(
+          "button",
+          {
+            onclick: () =>
+              Object.assign(ed, { sessionEdit: undefined, sessionError: "" }) &&
+              render(),
+          },
+          "Back",
+        ),
       ),
     );
 
@@ -1055,15 +1494,24 @@ function sessionList(draft: Task): Node {
           "div",
           { class: "row", style: "margin-top:4px" },
           h("span", { class: "mono" }, formatSession(s)),
-          h("span", { class: "hint" }, formatElapsed(elapsedMs({ ...draft, sessions: [s] }, now))),
+          h(
+            "span",
+            { class: "hint" },
+            formatElapsed(elapsedMs({ ...draft, sessions: [s] }, now)),
+          ),
           h("span", { style: "flex:1" }),
-          h("button", { onclick: () => beginEdit(i) }, s.end === null ? "Change times / set an end" : "Change times"),
+          h(
+            "button",
+            { onclick: () => beginEdit(i) },
+            s.end === null ? "Change times / set an end" : "Change times",
+          ),
           h(
             "button",
             {
               onclick: () => {
                 if (sorted.length === 1) {
-                  ed.sessionError = 'A task needs at least one session. To remove the whole task, choose "Delete this task…".';
+                  ed.sessionError =
+                    'A task needs at least one session. To remove the whole task, choose "Delete this task…".';
                   ed.sessionEdit = undefined;
                   return render();
                 }
@@ -1076,10 +1524,16 @@ function sessionList(draft: Task): Node {
         ed.sessionEdit === i && editor(s),
       ),
     ),
-    ed.sessionEdit === undefined && ed.sessionError && h("div", { class: "field-error warn" }, ed.sessionError),
+    ed.sessionEdit === undefined &&
+      ed.sessionError &&
+      h("div", { class: "field-error warn" }, ed.sessionError),
     ed.sessionEdit === "add"
       ? editor(undefined)
-      : h("div", { class: "row" }, h("button", { onclick: () => beginEdit("add") }, "Add a session…")),
+      : h(
+          "div",
+          { class: "row" },
+          h("button", { onclick: () => beginEdit("add") }, "Add a session…"),
+        ),
   );
 }
 
@@ -1104,7 +1558,13 @@ function reportView(): Node {
       return render();
     }
     try {
-      rep.output = (await call("/api/report", { from: rep.from, to: rep.to, combined: rep.combined })).lines;
+      rep.output = (
+        await call("/api/report", {
+          from: rep.from,
+          to: rep.to,
+          combined: rep.combined,
+        })
+      ).lines;
       rep.error = "";
     } catch (err) {
       rep.error = (err as Error).message.replace(/^report: /, "");
@@ -1125,11 +1585,22 @@ function reportView(): Node {
         h(
           "div",
           {},
-          textField(`Start date (${DATE_FORMAT_HINT}, or empty for the first entry)`, rep, "from", {
-            placeholder: "first entry",
+          textField(
+            `Start date (${DATE_FORMAT_HINT}, or empty for the first entry)`,
+            rep,
+            "from",
+            {
+              placeholder: "first entry",
+            },
+          ),
+        ),
+        h(
+          "div",
+          {},
+          textField(`End date (${DATE_FORMAT_HINT})`, rep, "to", {
+            placeholder: state!.today,
           }),
         ),
-        h("div", {}, textField(`End date (${DATE_FORMAT_HINT})`, rep, "to", { placeholder: state!.today })),
       ),
       h(
         "label",
@@ -1137,14 +1608,20 @@ function reportView(): Node {
         h("input", {
           type: "checkbox",
           checked: rep.combined,
-          onchange: (e: Event) => (rep.combined = (e.target as HTMLInputElement).checked),
+          onchange: (e: Event) =>
+            (rep.combined = (e.target as HTMLInputElement).checked),
         }),
         " Combine tasks with the same name and project",
       ),
       rep.error && h("div", { class: "field-error" }, rep.error),
-      h("div", { class: "row" }, h("button", { class: "primary", onclick: show }, "Show report")),
+      h(
+        "div",
+        { class: "row" },
+        h("button", { class: "primary", onclick: show }, "Show report"),
+      ),
     ),
-    rep.output.length > 0 && h("section", { class: "panel" }, lines(rep.output)),
+    rep.output.length > 0 &&
+      h("section", { class: "panel" }, lines(rep.output)),
   );
 }
 
@@ -1162,21 +1639,35 @@ let folderTimer: ReturnType<typeof setTimeout> | undefined;
 
 async function loadSetupInfo() {
   const info = await call<SetupInfo>("/api/setup");
-  Object.assign(setupForm, { info, folder: info.folder, name: info.name, error: "" });
+  Object.assign(setupForm, {
+    info,
+    folder: info.folder,
+    name: info.name,
+    error: "",
+  });
   render();
   void checkFolder();
 }
 
 async function checkFolder() {
-  const { problem, others } = await call<{ problem?: string; others: string[] }>("/api/setup/folder", {
+  const { problem, others } = await call<{
+    problem?: string;
+    others: string[];
+  }>("/api/setup/folder", {
     folder: setupForm.folder,
   });
   setupForm.folderProblem = setupForm.folder.trim() ? (problem ?? "") : "";
-  setupForm.folderNote = others.length ? `Computers already using this folder: ${others.join(", ")}` : "";
+  setupForm.folderNote = others.length
+    ? `Computers already using this folder: ${others.join(", ")}`
+    : "";
   const el = document.getElementById("folder-note");
   el?.replaceChildren(
-    setupForm.folderProblem ? h("div", { class: "field-error" }, setupForm.folderProblem) : "",
-    setupForm.folderNote ? h("div", { class: "hint" }, setupForm.folderNote) : "",
+    setupForm.folderProblem
+      ? h("div", { class: "field-error" }, setupForm.folderProblem)
+      : "",
+    setupForm.folderNote
+      ? h("div", { class: "hint" }, setupForm.folderNote)
+      : "",
   );
 }
 
@@ -1191,7 +1682,11 @@ function setupView(firstRun: boolean): Node {
     for (;;) {
       let result: SetupResult;
       try {
-        result = await call<SetupResult>("/api/setup", { folder: setupForm.folder, name: setupForm.name, ...answers });
+        result = await call<SetupResult>("/api/setup", {
+          folder: setupForm.folder,
+          name: setupForm.name,
+          ...answers,
+        });
       } catch (err) {
         setupForm.error = (err as Error).message;
         return render();
@@ -1213,7 +1708,13 @@ function setupView(firstRun: boolean): Node {
   return h(
     "section",
     { class: "panel" },
-    h("h2", {}, firstRun ? "Welcome to TinyTime. First, where should your data go?" : "Setup"),
+    h(
+      "h2",
+      {},
+      firstRun
+        ? "Welcome to TinyTime. First, where should your data go?"
+        : "Setup",
+    ),
     info.warning && h("div", { class: "banner warn" }, info.warning),
     h(
       "p",
@@ -1231,13 +1732,29 @@ function setupView(firstRun: boolean): Node {
       },
     ),
     h("div", { id: "folder-note" }),
-    textField("A name for this computer, different on each one", setupForm, "name"),
-    h("p", { class: "hint" }, "Lowercase letters, digits, - and _, such as laptop."),
+    textField(
+      "A name for this computer, different on each one",
+      setupForm,
+      "name",
+    ),
+    h(
+      "p",
+      { class: "hint" },
+      "Lowercase letters, digits, - and _, such as laptop.",
+    ),
     setupForm.error && h("div", { class: "field-error" }, setupForm.error),
-    h("div", { class: "row" }, h("button", { class: "primary", onclick: save }, "Save")),
+    h(
+      "div",
+      { class: "row" },
+      h("button", { class: "primary", onclick: save }, "Save"),
+    ),
     h("p", { class: "hint" }, `Settings file: ${info.configFile}`),
     info.dataDirOverride &&
-      h("p", { class: "warn" }, `TT_DATA_DIR is set, so this server uses ${info.dataDirOverride} until it's unset.`),
+      h(
+        "p",
+        { class: "warn" },
+        `TT_DATA_DIR is set, so this server uses ${info.dataDirOverride} until it's unset.`,
+      ),
   );
 }
 
@@ -1250,7 +1767,12 @@ const SHELL_SETUP = [
     line: "tt init fish | source",
     where: "Right prompt, before anything already there",
   },
-  { shell: "bash", file: "~/.bashrc", line: 'eval "$(tt init bash)"', where: "Start of the prompt" },
+  {
+    shell: "bash",
+    file: "~/.bashrc",
+    line: 'eval "$(tt init bash)"',
+    where: "Start of the prompt",
+  },
   {
     shell: "powershell",
     file: "$PROFILE (notepad $PROFILE; create the file if it doesn't exist)",
@@ -1274,7 +1796,15 @@ function promptView(): Node {
       // As `tt prompt` run by hand: what a shell prompt would show, and if that's
       // nothing (or "tt?"), why. When it's nothing, the why alone says so.
       text
-        ? [h("pre", {}, text), hint && h("pre", { class: "hint", style: "margin-top:8px" }, hint.trimEnd())]
+        ? [
+            h("pre", {}, text),
+            hint &&
+              h(
+                "pre",
+                { class: "hint", style: "margin-top:8px" },
+                hint.trimEnd(),
+              ),
+          ]
         : h("pre", {}, hint?.trimEnd() || "(nothing)"),
       h(
         "p",
@@ -1306,19 +1836,39 @@ function promptView(): Node {
       h(
         "table",
         { class: "kv", style: "margin-top:10px" },
-        h("tr", {}, h("td", {}, "Startup file"), h("td", { class: "mono" }, chosen.file)),
-        h("tr", {}, h("td", {}, "Line to add"), h("td", { class: "mono" }, chosen.line)),
+        h(
+          "tr",
+          {},
+          h("td", {}, "Startup file"),
+          h("td", { class: "mono" }, chosen.file),
+        ),
+        h(
+          "tr",
+          {},
+          h("td", {}, "Line to add"),
+          h("td", { class: "mono" }, chosen.line),
+        ),
         h("tr", {}, h("td", {}, "Where it appears"), h("td", {}, chosen.where)),
       ),
       h("label", {}, `The code that tt init ${chosen.shell} prints`),
-      h("pre", { class: "panel", style: "margin:0" }, state!.init[chosen.shell]),
+      h(
+        "pre",
+        { class: "panel", style: "margin:0" },
+        state!.init[chosen.shell],
+      ),
     ),
   );
 }
 
 // --- Doctor, bench, help ---
 
-const diag = { doctor: "", bench: "", runs: "30", benchError: "", running: false };
+const diag = {
+  doctor: "",
+  bench: "",
+  runs: "30",
+  benchError: "",
+  running: false,
+};
 
 function doctorView(): Node {
   if (!diag.doctor) {
@@ -1334,7 +1884,9 @@ function doctorView(): Node {
     diag.benchError = "";
     render();
     try {
-      diag.bench = (await call<{ text: string }>("/api/bench", { runs: diag.runs })).text;
+      diag.bench = (
+        await call<{ text: string }>("/api/bench", { runs: diag.runs })
+      ).text;
     } catch (err) {
       diag.benchError = (err as Error).message;
     }
@@ -1347,14 +1899,36 @@ function doctorView(): Node {
     h(
       "section",
       { class: "panel" },
-      h("h2", {}, "tt doctor ", h("span", { class: "hint" }, "(the server's OS, shell, terminal and paths)")),
+      h(
+        "h2",
+        {},
+        "tt doctor ",
+        h(
+          "span",
+          { class: "hint" },
+          "(the server's OS, shell, terminal and paths)",
+        ),
+      ),
       h("pre", {}, diag.doctor || "Loading…"),
-      h("div", { class: "row" }, h("button", { onclick: () => ((diag.doctor = ""), render()) }, "Refresh")),
+      h(
+        "div",
+        { class: "row" },
+        h(
+          "button",
+          { onclick: () => ((diag.doctor = ""), render()) },
+          "Refresh",
+        ),
+      ),
     ),
     h(
       "section",
       { class: "panel" },
-      h("h2", {}, "tt bench ", h("span", { class: "hint" }, '(time "tt prompt" startup)')),
+      h(
+        "h2",
+        {},
+        "tt bench ",
+        h("span", { class: "hint" }, '(time "tt prompt" startup)'),
+      ),
       h(
         "div",
         { class: "row" },
@@ -1366,12 +1940,18 @@ function doctorView(): Node {
             min: 1,
             max: 1000,
             value: diag.runs,
-            oninput: (e: Event) => (diag.runs = (e.target as HTMLInputElement).value),
+            oninput: (e: Event) =>
+              (diag.runs = (e.target as HTMLInputElement).value),
           }),
         ),
-        h("button", { class: "primary", disabled: diag.running, onclick: runBench }, diag.running ? "Running…" : "Run"),
+        h(
+          "button",
+          { class: "primary", disabled: diag.running, onclick: runBench },
+          diag.running ? "Running…" : "Run",
+        ),
       ),
-      diag.benchError && h("div", { class: "field-error" }, `tt: ${diag.benchError}`),
+      diag.benchError &&
+        h("div", { class: "field-error" }, `tt: ${diag.benchError}`),
       diag.bench && h("pre", { style: "margin-top:10px" }, diag.bench),
     ),
   );
@@ -1381,7 +1961,12 @@ function helpView(): Node {
   return h(
     "div",
     {},
-    h("section", { class: "panel" }, h("h2", {}, "Version"), h("pre", {}, state!.versionLine)),
+    h(
+      "section",
+      { class: "panel" },
+      h("h2", {}, "Version"),
+      h("pre", {}, state!.versionLine),
+    ),
     h(
       "section",
       { class: "panel" },

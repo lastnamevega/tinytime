@@ -19,7 +19,11 @@ const TARGETS = [
 ] as const;
 
 /** The platforms PLAN.md supports. --all also builds the others, which are untested. */
-const SUPPORTED: readonly string[] = ["bun-linux-x64", "bun-darwin-arm64", "bun-windows-x64"];
+const SUPPORTED: readonly string[] = [
+  "bun-linux-x64",
+  "bun-darwin-arm64",
+  "bun-windows-x64",
+];
 
 // A CLI runs in arbitrary working directories: never pick up a stray .env,
 // bunfig.toml, tsconfig.json or package.json from wherever it is invoked.
@@ -38,18 +42,33 @@ mkdirSync("dist", { recursive: true });
 const supportedOnly = process.argv.includes("--supported");
 const all = supportedOnly || process.argv.includes("--all");
 const builds = all
-  ? TARGETS.filter((t) => !supportedOnly || SUPPORTED.includes(t)).map((t) => ({ target: t as string | undefined, out: `dist/tt-${t.replace(/^bun-/, "")}${t.includes("windows") ? ".exe" : ""}` }))
-  : [{ target: undefined, out: `dist/tt${process.platform === "win32" ? ".exe" : ""}` }];
+  ? TARGETS.filter((t) => !supportedOnly || SUPPORTED.includes(t)).map((t) => ({
+      target: t as string | undefined,
+      out: `dist/tt-${t.replace(/^bun-/, "")}${t.includes("windows") ? ".exe" : ""}`,
+    }))
+  : [
+      {
+        target: undefined,
+        out: `dist/tt${process.platform === "win32" ? ".exe" : ""}`,
+      },
+    ];
 
 let failed = 0;
 for (const { target, out } of builds) {
   const targetFlag = target ? [`--target=${target}`] : [];
   // Bun only allows the Windows metadata flags when the build host is Windows.
   const windowsFlags =
-    process.platform === "win32" && (target === undefined || target.includes("windows"))
-      ? ["--windows-title=TinyTime", "--windows-description=TinyTime time tracker"]
+    process.platform === "win32" &&
+    (target === undefined || target.includes("windows"))
+      ? [
+          "--windows-title=TinyTime",
+          "--windows-description=TinyTime time tracker",
+        ]
       : [];
-  const r = await $`bun build ./src/index.ts ${COMMON} ${targetFlag} ${windowsFlags} --outfile ${out}`.nothrow().quiet();
+  const r =
+    await $`bun build ./src/index.ts ${COMMON} ${targetFlag} ${windowsFlags} --outfile ${out}`
+      .nothrow()
+      .quiet();
   if (r.exitCode === 0) {
     console.log(`ok    ${out}`);
   } else {
@@ -59,6 +78,8 @@ for (const { target, out } of builds) {
 }
 
 if (builds.some((b) => b.out.includes("darwin"))) {
-  console.log("\nmacOS binaries built on another OS may need signing on the Mac: see TESTING.md, section 1 (Install, macOS).");
+  console.log(
+    "\nmacOS binaries built on another OS may need signing on the Mac: see TESTING.md, section 1 (Install, macOS).",
+  );
 }
 process.exit(failed ? 1 : 0);

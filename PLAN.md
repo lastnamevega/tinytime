@@ -17,30 +17,30 @@ TinyTime is a personal time-tracking CLI that replaces Toggl for one user. The e
 
 ## Stack
 
-| Piece | Choice |
-|---|---|
-| Language and runtime | TypeScript on Bun |
-| Distribution | One compiled executable per OS (`bun build --compile`), built on Linux |
-| Supported platforms | Linux x64, Windows 11 x64, macOS on Apple Silicon (arm64) |
-| CI | GitHub Actions in a public GitHub repository: automatic for Linux and Windows, manual for macOS |
-| Interactive menus | `@clack/prompts` |
-| Tests | `bun test` |
-| Storage | Append-only JSONL files in a Dropbox folder |
+| Piece                | Choice                                                                                          |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| Language and runtime | TypeScript on Bun                                                                               |
+| Distribution         | One compiled executable per OS (`bun build --compile`), built on Linux                          |
+| Supported platforms  | Linux x64, Windows 11 x64, macOS on Apple Silicon (arm64)                                       |
+| CI                   | GitHub Actions in a public GitHub repository: automatic for Linux and Windows, manual for macOS |
+| Interactive menus    | `@clack/prompts`                                                                                |
+| Tests                | `bun test`                                                                                      |
+| Storage              | Append-only JSONL files in a Dropbox folder                                                     |
 
 Go is the fallback if phases 1 and 2 show that Bun executables don't work well enough.
 
 ## Commands
 
-| Command | Behavior |
-|---|---|
-| `tt start` | Shows the 5 most recent tasks to clone, or accepts a new name. Preselects the most recent project, then starts the timer. |
-| `tt pause` | Stops the clock and sets the task to in progress. |
-| `tt resume` | Continues a paused task. |
-| `tt stop` | Stops the clock and sets the task to done. |
-| `tt status` | Shows the current task, its elapsed time, and its billable amount. |
-| `tt edit` | Changes a task's name, project, billable rate, status, or session timestamps, or deletes a mistake. With `--bulk`, does the same for 2 or more tasks at once, except the timestamps. |
-| `tt report` | Shows time and billable amounts per task and per project for a date range. |
-| `tt prompt` | Prints the current task and elapsed time for use in a shell prompt. |
+| Command     | Behavior                                                                                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tt start`  | Shows the 5 most recent tasks to clone, or accepts a new name. Preselects the most recent project, then starts the timer.                                                            |
+| `tt pause`  | Stops the clock and sets the task to in progress.                                                                                                                                    |
+| `tt resume` | Continues a paused task.                                                                                                                                                             |
+| `tt stop`   | Stops the clock and sets the task to done.                                                                                                                                           |
+| `tt status` | Shows the current task, its elapsed time, and its billable amount.                                                                                                                   |
+| `tt edit`   | Changes a task's name, project, billable rate, status, or session timestamps, or deletes a mistake. With `--bulk`, does the same for 2 or more tasks at once, except the timestamps. |
+| `tt report` | Shows time and billable amounts per task and per project for a date range.                                                                                                           |
+| `tt prompt` | Prints the current task and elapsed time for use in a shell prompt.                                                                                                                  |
 
 The first run asks for the synced folder and a unique name for the computer. These settings are stored locally, outside the synced folder.
 
@@ -54,12 +54,12 @@ The first run asks for the synced folder and a unique name for the computer. The
 
 ### Reports
 
-| Command | Dates covered |
-|---|---|
-| `tt report` | Asks for start and end dates, both prefilled with today |
-| `tt report --from 2026-10-01 --to 2026-12-31` | Exactly those dates |
-| `tt report --from 2026-01-01` | That date through today |
-| `tt report --to 2026-12-31` | First entry through that date |
+| Command                                       | Dates covered                                           |
+| --------------------------------------------- | ------------------------------------------------------- |
+| `tt report`                                   | Asks for start and end dates, both prefilled with today |
+| `tt report --from 2026-10-01 --to 2026-12-31` | Exactly those dates                                     |
+| `tt report --from 2026-01-01`                 | That date through today                                 |
+| `tt report --to 2026-12-31`                   | First entry through that date                           |
 
 - Both the first and last day are included.
 - Clearing the start date in the interactive form reports from the first entry.
@@ -100,6 +100,7 @@ Times are stored in UTC. They are displayed and entered in local time, always di
 - An incomplete last line is ignored when reading, in case a file is only partly written.
 
 **Known limits**
+
 - If the same task is edited on two computers before they sync, the later edit wins. The earlier one remains in the log.
 - Choosing the newest copy relies on the computers' clocks being roughly correct.
 - If a timer is left running on one computer, another computer knows about it only after Dropbox syncs.
@@ -113,6 +114,7 @@ Times are stored in UTC. They are displayed and entered in local time, always di
 Build a trivial executable with one menu and run it on all three OSes.
 
 **Done when:**
+
 - It runs on Linux, Windows, and macOS. macOS may need local signing.
 - Menus work in fish, bash, and PowerShell.
 - Startup is fast enough that calling it from a prompt causes no noticeable delay.
@@ -142,6 +144,7 @@ Workflow outline:
 **What CI can't cover on macOS:** Gatekeeper's quarantine warning, how the menu looks in Terminal.app or iTerm2, resizing, and the prompt "feel" test. Hands-on testing on a Mac, when one is available, closes these gaps. None of them should decide Bun versus Go.
 
 **Done when:**
+
 - The workflows pass on all three platforms.
 - The macOS signing question is answered and recorded in [TESTING.md](TESTING.md). If ad-hoc signing is needed, the build or install steps do it.
 - macOS meets the Phase 1 criteria that CI can check: it runs, the PTY menu tests pass, and startup is fast. If it can't, switch to Go before continuing.
@@ -155,6 +158,7 @@ Build storage, merging, and time calculations, then `start`, `pause`, `resume`, 
 **Done when:** a full day's tasks can be tracked live, and tests cover merging, deletions, incomplete lines, multiple sessions, and the one-timer rule.
 
 **Results:** Built, with tests for every item above. Still to do: track a real day with it. Details the plan left open:
+
 - Data goes in a local per-user folder (see [README.md](README.md)), in a file named after the hostname. `TT_DATA_DIR` overrides the folder. Phase 6 replaces both with first-run setup.
 - The clone list shows each name and project pair once and leaves out the running task. Cloning starts right away, without asking for the project or a confirmation.
 - A change is always stamped later than the copy it replaces, so it isn't lost if another computer's clock is ahead.
@@ -169,6 +173,7 @@ Build `edit`, including deletion. Reject sessions that end before they start.
 **Done when:** any mistake can be fixed without opening the data files. **TinyTime can replace Toggl from here.**
 
 **Results:** Built, with unit tests for the rules below and PTY tests for renaming, fixing an end time, adding a session, deleting, and cancelling. Still to do: fix some real mistakes with it (see [TESTING.md](TESTING.md), section 7). Details the plan left open:
+
 - `tt edit` lists every task, most recent first. Typing filters by name, project, or date.
 - Changes are collected and saved together with "Save changes". Ctrl+C or Esc at any point saves nothing.
 - Times are typed in local time, as `2:30 PM` or `2026-12-10 2:30 PM`. `2pm` works too, and a time without AM or PM is read as 24-hour. A time without a date means the same day as the time being changed; for a new session, today for the start and the start's day for the end. A prefilled time left as it is keeps its seconds.
@@ -184,6 +189,7 @@ Build `report` with the interactive form and the `--from` and `--to` options.
 **Done when:** totals are correct per task and per project, with tests for inclusive dates, sessions crossing midnight, and daylight saving changes.
 
 **Results:** Built, with unit tests for every item above and PTY tests for the form. Still to do: compare a real report with Toggl (see [TESTING.md](TESTING.md), section 8). Details the plan left open:
+
 - Tasks branch off below their project, most time first.
 - Every task has its own line. Tasks with the same name and project also show when they started, to tell them apart. `--combined`, or a question in the form (No by default), adds them together on one line instead, with the number of tasks.
 - Each session's time is rounded to the nearest second, and totals add up those rounded times, so the lines always add up to a total. (Billed time and shown time are the same number, which matters for invoicing.)
@@ -199,6 +205,7 @@ Build first-run setup and `prompt`, move the data to Dropbox, and install `tt` o
 **Done when:** a task logged on one computer appears in reports on the others, and the prompt works in all three shells. **This completes the MVP.**
 
 **Results:** Built. Tests cover setup, two computers sharing a folder, `tt prompt`, and each shell's `tt init` code, from source and against the shipped executables in CI (on macOS, only when `macos` is run by hand). Still to do: set up the real computers with Dropbox and check sync and the prompt by hand (see [TESTING.md](TESTING.md), section 9). Details the plan left open:
+
 - `tt setup` asks for the folder and the name, and runs by itself the first time a command needs data. `--folder` and `--name` skip the questions, so it also works without a terminal. Re-running it shows the current answers.
 - If Dropbox's `info.json` can be found, `<Dropbox>/tinytime` is suggested. The folder's parent must exist, so a typo doesn't create a new folder tree.
 - Names are lowercase letters, digits, `-` and `_`, prefilled from the hostname. A name another computer already uses in the folder must be confirmed, because two computers writing one file would cause Dropbox conflicts.
@@ -220,6 +227,7 @@ In rough priority order:
 5. A local web view
 
 **Billable rates, added after the MVP: built.** `tt start` asks for an optional rate when creating a task, and `tt edit` changes or removes it. Clones keep the rate. Details:
+
 - Any output that describes a task (`tt status`, `pause`, `stop`, and so on) adds its amount. `tt prompt` doesn't, so money doesn't appear in every shell prompt.
 - Sessions are stored to the millisecond, but every duration is rounded to the nearest second before it's shown or billed. Durations are shown as H:MM:SS, except in `tt prompt`, which has no amounts, updates only on a redraw, and leaves off the seconds. So a line's time and amount always agree.
 - Money is kept in whole cents. Hourly amounts are rounded per line, and totals add up the rounded amounts, so the lines of a report add up to its totals, whether combined or not.
@@ -227,6 +235,7 @@ In rough priority order:
 - A rate has to say `/hr` or `flat`: a bare `85` is refused rather than guessed.
 
 **Bulk editing, added after the MVP: built.** `tt edit --bulk`, and ticking tasks in the web app's Edit tab, change the name, project, billable rate, or status of 2 or more tasks, or delete them. Details:
+
 - Session times are left out, because only one task should be tracking time at any moment. The web app's API refuses them too.
 - It's an option rather than part of the `tt edit` list, so editing one task takes no extra keypresses.
 - Every field starts as "Each keeps its own", so tasks with different values aren't made the same by accident. Removing the rates is its own choice, not an empty box, for the same reason.

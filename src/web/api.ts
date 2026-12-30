@@ -22,11 +22,24 @@ import {
   type Config,
   type Location,
 } from "../config";
-import { bench, doctorRows, formatDoctor, selfCommand, VERSION, versionLine } from "../diagnostics";
+import {
+  bench,
+  doctorRows,
+  formatDoctor,
+  selfCommand,
+  VERSION,
+  versionLine,
+} from "../diagnostics";
 import { deleteBulk, deleted, saveBulk, saveDraft } from "../edit";
 import { promptHint, promptSegment } from "../prompt";
 import { buildReport, formatReport, resolveRange } from "../report";
-import { checkWritable, copyOldData, copyOldDataQuestion, findOldData, folderProblem } from "../setup";
+import {
+  checkWritable,
+  copyOldData,
+  copyOldDataQuestion,
+  findOldData,
+  folderProblem,
+} from "../setup";
 import { INIT } from "../shells";
 import { loadTasks, logFiles } from "../store";
 import {
@@ -92,7 +105,14 @@ export async function getState(): Promise<State> {
     };
   }
   if (!location) {
-    return { ...base, setUp: false, unreadable: [], tasks: [], status: [], prompt: { text: "", hint: promptHint("not-set-up") } };
+    return {
+      ...base,
+      setUp: false,
+      unreadable: [],
+      tasks: [],
+      status: [],
+      prompt: { text: "", hint: promptHint("not-set-up") },
+    };
   }
   const { tasks, unreadable } = await loadTasks(location.dir);
   const segment = await promptSegment(now);
@@ -103,7 +123,10 @@ export async function getState(): Promise<State> {
     unreadable,
     tasks,
     status: statusLines(tasks, now),
-    prompt: { text: segment.text, hint: segment.empty && promptHint(segment.empty) },
+    prompt: {
+      text: segment.text,
+      hint: segment.empty && promptHint(segment.empty),
+    },
   };
 }
 
@@ -112,12 +135,19 @@ export async function getState(): Promise<State> {
 /** Loads the tasks, or refuses before setup, as the CLI does without a terminal. */
 async function tasksOrExit(): Promise<Task[]> {
   const location = dataLocation();
-  if (!location) throw new Exit('tt isn\'t set up yet. Open "Setup" to choose the synced folder and name this computer.', 2);
+  if (!location)
+    throw new Exit(
+      'tt isn\'t set up yet. Open "Setup" to choose the synced folder and name this computer.',
+      2,
+    );
   return (await loadTasks(location.dir)).tasks;
 }
 
 const when = (options: TrackOptions) =>
-  effectiveTime({ at: blankToUndefined(options.at), ago: blankToUndefined(options.ago) }, new Date());
+  effectiveTime(
+    { at: blankToUndefined(options.at), ago: blankToUndefined(options.ago) },
+    new Date(),
+  );
 
 function blankToUndefined(v: unknown): string | undefined {
   return typeof v === "string" && v.trim() ? v : undefined;
@@ -125,7 +155,10 @@ function blankToUndefined(v: unknown): string | undefined {
 
 /** Like parseArgs: --at and --ago can't both be given. */
 function checkTimeOptions(command: string, options: TrackOptions) {
-  if (blankToUndefined(options.at) !== undefined && blankToUndefined(options.ago) !== undefined) {
+  if (
+    blankToUndefined(options.at) !== undefined &&
+    blankToUndefined(options.ago) !== undefined
+  ) {
     throw new Exit(`${command}: give --at or --ago only once`, 2);
   }
 }
@@ -147,7 +180,11 @@ export async function start(body: StartRequest): Promise<string[]> {
   let task: Pick<Task, "name" | "project" | "rate">;
   if (body.cloneId) {
     const found = tasks.find((t) => t.id === body.cloneId);
-    if (!found) throw new Exit("that task was deleted meanwhile, probably on another computer. Nothing was saved.", 1);
+    if (!found)
+      throw new Exit(
+        "that task was deleted meanwhile, probably on another computer. Nothing was saved.",
+        1,
+      );
     task = found;
   } else {
     const name = body.name?.trim();
@@ -156,7 +193,10 @@ export async function start(body: StartRequest): Promise<string[]> {
     if (!project) throw new Exit("Project can't be empty", 2);
     task = { name, project, rate: rateOrExit(body.rate) };
   }
-  return withTime(await commit((current, now) => startTask(current, task, now, at)), at);
+  return withTime(
+    await commit((current, now) => startTask(current, task, now, at)),
+    at,
+  );
 }
 
 function rateOrExit(typed: string | undefined): Rate | undefined {
@@ -171,17 +211,27 @@ export async function pause(body: TrackOptions): Promise<string[]> {
   const tasks = await tasksOrExit();
   const at = when(body);
   if (!runningTasks(tasks).length) throw new Exit("no timer is running", 1);
-  return withTime(await commit((current, now) => pauseRunning(current, now, at)), at);
+  return withTime(
+    await commit((current, now) => pauseRunning(current, now, at)),
+    at,
+  );
 }
 
-export async function resume(body: TrackOptions & { id?: string }): Promise<string[]> {
+export async function resume(
+  body: TrackOptions & { id?: string },
+): Promise<string[]> {
   checkTimeOptions("resume", body);
   const tasks = await tasksOrExit();
   const at = when(body);
   const paused = pausedTasks(tasks);
   if (!paused.length) {
     const running = runningTasks(tasks)[0];
-    throw new Exit(running ? `no paused tasks; "${running.name}" is already running` : "no paused tasks", 1);
+    throw new Exit(
+      running
+        ? `no paused tasks; "${running.name}" is already running`
+        : "no paused tasks",
+      1,
+    );
   }
   const id = body.id ?? (paused.length === 1 ? paused[0]!.id : undefined);
   if (!id) throw new Exit("Choose which task to resume", 2);
@@ -189,10 +239,15 @@ export async function resume(body: TrackOptions & { id?: string }): Promise<stri
     check(() => pauseRunning(tasks, new Date(), at));
     check(() => resumeTask(tasks, id, new Date(), at));
   }
-  return withTime(await commit((current, now) => resumeTask(current, id, now, at)), at);
+  return withTime(
+    await commit((current, now) => resumeTask(current, id, now, at)),
+    at,
+  );
 }
 
-export async function stop(body: TrackOptions & { id?: string }): Promise<string[]> {
+export async function stop(
+  body: TrackOptions & { id?: string },
+): Promise<string[]> {
   checkTimeOptions("stop", body);
   const tasks = await tasksOrExit();
   const at = when(body);
@@ -212,13 +267,18 @@ export async function stop(body: TrackOptions & { id?: string }): Promise<string
     return withTime(await commit(change), at);
   }
   const paused = pausedTasks(tasks);
-  if (!paused.length) throw new Exit("no timer is running and no tasks are paused", 1);
+  if (!paused.length)
+    throw new Exit("no timer is running and no tasks are paused", 1);
   if (at)
     throw new Exit(
       'no timer is running, so there\'s nothing to stop then. To mark a paused task done, use "Stop" without a time.',
       1,
     );
-  if (!body.id) throw new Exit("No timer is running. Choose which paused task to mark as done", 2);
+  if (!body.id)
+    throw new Exit(
+      "No timer is running. Choose which paused task to mark as done",
+      2,
+    );
   const id = body.id;
   return commit((current, now) => finishTask(current, id, now));
 }
@@ -232,22 +292,33 @@ export async function saveEdit(body: { draft?: unknown }): Promise<string[]> {
   return saveDraft(body.draft);
 }
 
-export async function deleteEdit(body: { id?: unknown; updatedAt?: unknown }): Promise<string[]> {
-  if (typeof body.id !== "string" || typeof body.updatedAt !== "string") throw new Exit("which task?", 2);
+export async function deleteEdit(body: {
+  id?: unknown;
+  updatedAt?: unknown;
+}): Promise<string[]> {
+  if (typeof body.id !== "string" || typeof body.updatedAt !== "string")
+    throw new Exit("which task?", 2);
   await tasksOrExit();
   const draft = { id: body.id, updatedAt: body.updatedAt };
-  return (await save((current, now) => deleteTask(current, draft, now))).changed.map(deleted);
+  return (
+    await save((current, now) => deleteTask(current, draft, now))
+  ).changed.map(deleted);
 }
 
 /** Makes the same changes to 2 or more tasks, as `tt edit --bulk`. All are saved, or none. */
-export async function saveBulkEdit(body: { tasks?: unknown; changes?: unknown }): Promise<string[]> {
+export async function saveBulkEdit(body: {
+  tasks?: unknown;
+  changes?: unknown;
+}): Promise<string[]> {
   const loaded = severalOrExit(body.tasks);
   const changes = bulkChangesOrExit(body.changes);
   await tasksOrExit();
   return saveBulk(loaded, changes);
 }
 
-export async function deleteBulkEdit(body: { tasks?: unknown }): Promise<string[]> {
+export async function deleteBulkEdit(body: {
+  tasks?: unknown;
+}): Promise<string[]> {
   const loaded = severalOrExit(body.tasks);
   await tasksOrExit();
   return deleteBulk(loaded);
@@ -255,27 +326,48 @@ export async function deleteBulkEdit(body: { tasks?: unknown }): Promise<string[
 
 /** At least 2 different tasks. Each `updatedAt` must still be current when saving. */
 function severalOrExit(list: unknown): TaskCopy[] {
-  if (!Array.isArray(list) || !list.every((t) => typeof t?.id === "string" && typeof t?.updatedAt === "string")) {
+  if (
+    !Array.isArray(list) ||
+    !list.every(
+      (t) => typeof t?.id === "string" && typeof t?.updatedAt === "string",
+    )
+  ) {
     throw new Exit("which tasks?", 2);
   }
-  const byId = new Map<string, TaskCopy>(list.map((t) => [t.id, { id: t.id, updatedAt: t.updatedAt }]));
+  const byId = new Map<string, TaskCopy>(
+    list.map((t) => [t.id, { id: t.id, updatedAt: t.updatedAt }]),
+  );
   if (byId.size < 2) throw new Exit("Select at least 2 tasks", 2);
   return [...byId.values()];
 }
 
 function bulkChangesOrExit(input: unknown): BulkChanges {
-  if (typeof input !== "object" || input === null) throw new Exit("which changes?", 2);
-  const { name, project, rate, status, ...rest } = input as Record<string, unknown>;
-  if ("sessions" in rest) throw new Exit("times can only be changed on one task at a time", 2);
-  if (Object.keys(rest).length) throw new Exit(`can't change ${Object.keys(rest).join(", ")}`, 2);
+  if (typeof input !== "object" || input === null)
+    throw new Exit("which changes?", 2);
+  const { name, project, rate, status, ...rest } = input as Record<
+    string,
+    unknown
+  >;
+  if ("sessions" in rest)
+    throw new Exit("times can only be changed on one task at a time", 2);
+  if (Object.keys(rest).length)
+    throw new Exit(`can't change ${Object.keys(rest).join(", ")}`, 2);
   const text = (value: unknown, what: string) => {
     if (value === undefined) return undefined;
-    if (typeof value !== "string" || !value.trim()) throw new Exit(`${what} can't be empty`, 2);
+    if (typeof value !== "string" || !value.trim())
+      throw new Exit(`${what} can't be empty`, 2);
     return value.trim();
   };
-  if (rate !== undefined && rate !== null && !isRate(rate)) throw new Exit("that isn't a valid rate", 2);
-  if (status !== undefined && status !== "done" && status !== "in_progress") throw new Exit("that isn't a valid status", 2);
-  return { name: text(name, "Name"), project: text(project, "Project"), rate, status };
+  if (rate !== undefined && rate !== null && !isRate(rate))
+    throw new Exit("that isn't a valid rate", 2);
+  if (status !== undefined && status !== "done" && status !== "in_progress")
+    throw new Exit("that isn't a valid status", 2);
+  return {
+    name: text(name, "Name"),
+    project: text(project, "Project"),
+    rate,
+    status,
+  };
 }
 
 // --- Report ---
@@ -325,16 +417,25 @@ export function setupInfo(): SetupInfo {
     folderPlaceholder: path.join("~", "Dropbox", "tinytime"),
     name: current?.computer ?? defaultComputerName(),
     configFile: configFile(),
-    dataDirOverride: process.env.TT_DATA_DIR ? path.resolve(process.env.TT_DATA_DIR) : undefined,
+    dataDirOverride: process.env.TT_DATA_DIR
+      ? path.resolve(process.env.TT_DATA_DIR)
+      : undefined,
   };
 }
 
 /** The computers already using a folder, or why the folder can't be used. */
-export function setupFolder(folder: string): { problem?: string; dataDir?: string; others: string[] } {
+export function setupFolder(folder: string): {
+  problem?: string;
+  dataDir?: string;
+  others: string[];
+} {
   const problem = folderProblem(folder);
   if (problem) return { problem, others: [] };
   const dataDir = expandFolder(folder);
-  return { dataDir, others: logFiles(dataDir).map((f) => f.replace(/\.jsonl$/, "")) };
+  return {
+    dataDir,
+    others: logFiles(dataDir).map((f) => f.replace(/\.jsonl$/, "")),
+  };
 }
 
 export interface SetupRequest {
@@ -347,7 +448,9 @@ export interface SetupRequest {
 }
 
 /** Saved, or a question to answer first (then send the request again with the answer). */
-export type SetupResult = { lines: string[] } | { confirm: "reuse" | "copyOld"; message: string; defaultYes: boolean };
+export type SetupResult =
+  | { lines: string[] }
+  | { confirm: "reuse" | "copyOld"; message: string; defaultYes: boolean };
 
 export async function setup(body: SetupRequest): Promise<SetupResult> {
   const name = body.name?.trim() ?? "";
@@ -376,19 +479,28 @@ export async function setup(body: SetupRequest): Promise<SetupResult> {
   }
   const config: Config = { dataDir, computer: name };
   const old = await findOldData(config);
-  if (old && body.copyOld === undefined) return { confirm: "copyOld", message: copyOldDataQuestion(old), defaultYes: true };
+  if (old && body.copyOld === undefined)
+    return {
+      confirm: "copyOld",
+      message: copyOldDataQuestion(old),
+      defaultYes: true,
+    };
 
   mkdirSync(dataDir, { recursive: true });
   checkWritable(dataDir);
   writeConfig(config);
   // One line, unlike the CLI's: the page wraps it to the window's width.
-  const lines = [`Saved. This computer is "${name}", and its data goes in ${path.join(dataDir, `${name}.jsonl`)}`];
+  const lines = [
+    `Saved. This computer is "${name}", and its data goes in ${path.join(dataDir, `${name}.jsonl`)}`,
+  ];
   const rest = others.filter((o) => o !== name);
   if (rest.length) lines.push(`Also reading: ${rest.join(", ")}`);
   lines.push(`Settings: ${configFile()}`);
   if (old) lines.push(...(await copyOldData(config, old, !!body.copyOld)));
   if (process.env.TT_DATA_DIR) {
-    lines.push(`Note: TT_DATA_DIR is set, so this server keeps using ${path.resolve(process.env.TT_DATA_DIR)} until it's unset.`);
+    lines.push(
+      `Note: TT_DATA_DIR is set, so this server keeps using ${path.resolve(process.env.TT_DATA_DIR)} until it's unset.`,
+    );
   }
   return { lines };
 }
@@ -399,7 +511,11 @@ export const doctor = () => formatDoctor(doctorRows());
 
 /** `tt bench`, timing this same `tt`'s `tt prompt`. */
 export function runBench(body: { runs?: unknown }): string {
-  const cmd = parseArgs(body.runs === undefined || body.runs === "" ? ["bench"] : ["bench", String(body.runs)]);
+  const cmd = parseArgs(
+    body.runs === undefined || body.runs === ""
+      ? ["bench"]
+      : ["bench", String(body.runs)],
+  );
   if (cmd.kind === "error") throw new Exit(cmd.message, 2);
   if (cmd.kind !== "bench") throw new Exit("bench: runs must be a number", 2);
   try {

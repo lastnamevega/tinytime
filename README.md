@@ -57,11 +57,11 @@ If you tracked time before setup existed, setup offers to copy those tasks into 
 
 The settings are kept on each computer, outside the synced folder. `tt doctor` shows the `config file` and `data file`.
 
-| OS | Settings file |
-|---|---|
-| Linux | `~/.config/tinytime/config.json` (or under `$XDG_CONFIG_HOME`) |
-| macOS | `~/Library/Application Support/tinytime/config.json` |
-| Windows | `%LOCALAPPDATA%\tinytime\config.json` |
+| OS      | Settings file                                                  |
+| ------- | -------------------------------------------------------------- |
+| Linux   | `~/.config/tinytime/config.json` (or under `$XDG_CONFIG_HOME`) |
+| macOS   | `~/Library/Application Support/tinytime/config.json`           |
+| Windows | `%LOCALAPPDATA%\tinytime\config.json`                          |
 
 **Dropbox:** make the folder available offline on every computer, and check that your Dropbox plan's device limit covers them all. A change reaches the other computers once Dropbox has synced it, usually within seconds.
 
@@ -69,21 +69,21 @@ To try things out without touching your real data, set `TT_DATA_DIR` to another 
 
 ## Use
 
-| Command | Behavior |
-|---|---|
-| `tt start` | Clone one of the 5 most recent tasks, or type a new name, choose a project, and optionally give a [billable rate](#billable-rates). Pauses the running task. |
-| `tt pause` | Stop the clock; the task stays in progress |
-| `tt resume` | Continue a paused task. Shows a list if there are several. |
-| `tt stop` | Stop the clock and mark the task done. With no timer running, choose a paused task to mark done. |
-| `tt start --at 9:15`, `tt stop --ago 20m` | For forgotten timers: `start`, `pause`, `resume`, and `stop` can take effect at an earlier time. See below. |
-| `tt status` | Show the current task, its total time, and its billable amount, if it has a rate |
-| `tt edit` | Choose a task, then rename it, change its project, billable rate, or status, change, add, or delete its sessions, or delete it. Times are typed in local time, with or without a date: `2:30 PM`, `2pm`, or `2026-12-10 2:30 PM`. Without AM or PM, a time is read as 24-hour (`14:30`). Nothing is saved until "Save changes". |
-| `tt edit --bulk` | The same for 2 or more tasks at once, except their times (see [Several tasks at once](#several-tasks-at-once)) |
-| `tt report` | Show time and billable amounts per task and per project. Asks for the first and last day, both prefilled with today. Clear the first to start from the first entry. |
-| `tt report --from 2026-10-01 --to 2026-12-31` | The same without asking. Both days are included. Without `--to` it ends today; without `--from` it starts at the first entry. |
-| `tt report --combined` | Add tasks with the same name and project together. Works with or without dates. Otherwise each task has its own line. |
-| `tt setup` | Change the synced folder or this computer's name (see [Set up](#set-up)) |
-| `tt prompt`, `tt init SHELL` | Show the running task in the shell prompt (see [Prompt](#prompt)) |
+| Command                                       | Behavior                                                                                                                                                                                                                                                                                                                        |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tt start`                                    | Clone one of the 5 most recent tasks, or type a new name, choose a project, and optionally give a [billable rate](#billable-rates). Pauses the running task.                                                                                                                                                                    |
+| `tt pause`                                    | Stop the clock; the task stays in progress                                                                                                                                                                                                                                                                                      |
+| `tt resume`                                   | Continue a paused task. Shows a list if there are several.                                                                                                                                                                                                                                                                      |
+| `tt stop`                                     | Stop the clock and mark the task done. With no timer running, choose a paused task to mark done.                                                                                                                                                                                                                                |
+| `tt start --at 9:15`, `tt stop --ago 20m`     | For forgotten timers: `start`, `pause`, `resume`, and `stop` can take effect at an earlier time. See below.                                                                                                                                                                                                                     |
+| `tt status`                                   | Show the current task, its total time, and its billable amount, if it has a rate                                                                                                                                                                                                                                                |
+| `tt edit`                                     | Choose a task, then rename it, change its project, billable rate, or status, change, add, or delete its sessions, or delete it. Times are typed in local time, with or without a date: `2:30 PM`, `2pm`, or `2026-12-10 2:30 PM`. Without AM or PM, a time is read as 24-hour (`14:30`). Nothing is saved until "Save changes". |
+| `tt edit --bulk`                              | The same for 2 or more tasks at once, except their times (see [Several tasks at once](#several-tasks-at-once))                                                                                                                                                                                                                  |
+| `tt report`                                   | Show time and billable amounts per task and per project. Asks for the first and last day, both prefilled with today. Clear the first to start from the first entry.                                                                                                                                                             |
+| `tt report --from 2026-10-01 --to 2026-12-31` | The same without asking. Both days are included. Without `--to` it ends today; without `--from` it starts at the first entry.                                                                                                                                                                                                   |
+| `tt report --combined`                        | Add tasks with the same name and project together. Works with or without dates. Otherwise each task has its own line.                                                                                                                                                                                                           |
+| `tt setup`                                    | Change the synced folder or this computer's name (see [Set up](#set-up))                                                                                                                                                                                                                                                        |
+| `tt prompt`, `tt init SHELL`                  | Show the running task in the shell prompt (see [Prompt](#prompt))                                                                                                                                                                                                                                                               |
 
 Times of day are always shown with AM or PM. Durations are rounded to the nearest second and shown as hours, minutes, and seconds, so `1:30:00` is an hour and a half. The exception is `tt prompt`, which leaves off the seconds.
 
@@ -93,10 +93,10 @@ Times of day are always shown with AM or PM. Durations are rounded to the neares
 
 A task can have a rate, in US dollars. `tt start` asks for one when you create a new task; press Enter to skip it. To add, change, or remove a rate later, use `tt edit` → "Change billable rate", and clear the box to remove it.
 
-| Rate | Typed as | Amount |
-|---|---|---|
+| Rate   | Typed as                                        | Amount                                                    |
+| ------ | ----------------------------------------------- | --------------------------------------------------------- |
 | Hourly | `85/hr`, `$85.50/h`, `85 per hour`, `85 hourly` | The rate times the task's exact time, to the nearest cent |
-| Flat | `500 flat`, `$1,500.00 flat` | The rate, however long the task takes |
+| Flat   | `500 flat`, `$1,500.00 flat`                    | The rate, however long the task takes                     |
 
 A clone gets the same rate as the task it was cloned from, and a flat rate is charged again for the clone, because it's a new task.
 
@@ -129,13 +129,13 @@ Report: 2026-12-01 to 2026-12-31
 
 `tt edit --bulk` makes the same changes to 2 or more tasks, or deletes them. Type to search, and press Tab to select a task; Space works too, after moving with ↑ or ↓. Selected tasks stay selected while you search for others. Press Enter once all of them are selected.
 
-| Change | What it does to the selected tasks |
-|---|---|
-| Rename | Gives them all the same name |
-| Change project | Moves them all to one project |
-| Change status | Marks them all as done, which stops the timer if it's running on one of them, or all as in progress, which never starts it |
-| Change billable rate | Sets one rate for all, or removes the rate from all. A flat rate is charged for each task, not shared between them. |
-| Delete these tasks… | Deletes them all, after asking |
+| Change               | What it does to the selected tasks                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Rename               | Gives them all the same name                                                                                               |
+| Change project       | Moves them all to one project                                                                                              |
+| Change status        | Marks them all as done, which stops the timer if it's running on one of them, or all as in progress, which never starts it |
+| Change billable rate | Sets one rate for all, or removes the rate from all. A flat rate is charged for each task, not shared between them.        |
+| Delete these tasks…  | Deletes them all, after asking                                                                                             |
 
 - Whatever you don't change stays as it is on each task. To take back a choice before saving, choose "Each keeps its own", or for the name, clear the box.
 - Times can't be changed in bulk, because only one task should be tracking time at any moment. Use `tt edit` for each task instead.
@@ -147,10 +147,10 @@ In the web app, tick the tasks in the Edit tab.
 
 Without these options, `start`, `pause`, `resume`, and `stop` take effect now.
 
-| Option | Meaning | Examples |
-|---|---|---|
-| `--at TIME` | At that time today, or on the given day. Same formats as `tt edit`: without AM or PM, a time is 24-hour, so `--at 2:30` means 2:30 AM. | `--at 9:15`, `--at 9:15 AM`, `--at 2pm`, `--at 14:30`, `--at 2026-12-10 4:45 PM` |
-| `--ago DURATION` | That long before now | `--ago 20m`, `--ago 1h`, `--ago 1h30m`, `--ago 1:30` |
+| Option           | Meaning                                                                                                                                | Examples                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `--at TIME`      | At that time today, or on the given day. Same formats as `tt edit`: without AM or PM, a time is 24-hour, so `--at 2:30` means 2:30 AM. | `--at 9:15`, `--at 9:15 AM`, `--at 2pm`, `--at 14:30`, `--at 2026-12-10 4:45 PM` |
+| `--ago DURATION` | That long before now                                                                                                                   | `--ago 20m`, `--ago 1h`, `--ago 1h30m`, `--ago 1:30`                             |
 
 No quotes are needed: everything after `--at` up to the next option is the time. The output ends with `as of <time>`, so you can check that it was read as you meant.
 
@@ -179,11 +179,11 @@ The time updates whenever the prompt is drawn, for example after pressing Enter,
 
 `tt init SHELL` prints the code that adds `tt prompt` to a shell's prompt. Add one line to the end of the shell's startup file, so it wraps the final prompt. Your existing prompt stays as it is, and adding the line twice does no harm.
 
-| Shell | Startup file | Line to add | Where the task appears |
-|---|---|---|---|
-| fish | `~/.config/fish/config.fish` | `tt init fish \| source` | Right prompt, before anything already there |
-| bash | `~/.bashrc` | `eval "$(tt init bash)"` | Start of the prompt |
-| PowerShell 7 and 5.1 | `$PROFILE` (`notepad $PROFILE`; create the file if it doesn't exist) | ``Invoke-Expression ((& tt init powershell) -join "`n")`` | Start of the prompt |
+| Shell                | Startup file                                                         | Line to add                                               | Where the task appears                      |
+| -------------------- | -------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------- |
+| fish                 | `~/.config/fish/config.fish`                                         | `tt init fish \| source`                                  | Right prompt, before anything already there |
+| bash                 | `~/.bashrc`                                                          | `eval "$(tt init bash)"`                                  | Start of the prompt                         |
+| PowerShell 7 and 5.1 | `$PROFILE` (`notepad $PROFILE`; create the file if it doesn't exist) | ``Invoke-Expression ((& tt init powershell) -join "`n")`` | Start of the prompt                         |
 
 **Windows PowerShell 5.1 blocks profiles by default.** If a new terminal says the profile "cannot be loaded because running scripts is disabled on this system", allow local scripts for your user, once. No administrator rights are needed, and `Undefined` instead of `RemoteSigned` undoes it:
 
@@ -209,15 +209,15 @@ With a prompt tool such as Starship or Oh My Posh, call `tt prompt` from one of 
 
 `tt web` serves TinyTime in the browser at <http://127.0.0.1:4321> (`--port N` or `PORT` to change it; `--port 0` picks a free one). The web app is built into the `tt` executable and runs inside the `tt web` process: it's up while `tt web` runs, and stopping it (Ctrl+C, closing the terminal, or killing the process) stops the web app. It does everything `tt` does, on the same settings and data, so the two can be used side by side:
 
-| Tab | `tt` commands |
-|---|---|
-| Track | `status`, `start`, `pause`, `resume`, `stop`, with `--at` and `--ago` |
-| Edit | `edit`: rename, change the project, billable rate, status, or sessions, or delete a task. Tick 2 or more tasks to change all but their sessions, or delete them, together (`edit --bulk`). Nothing is saved until "Save changes". |
-| Report | `report`, with the first and last day and "combined" |
-| Setup | `setup`. Before setup, Track, Edit, and Report show it first, like `tt`'s first run. |
-| Prompt | `prompt`, and the `init` code for each shell |
-| Doctor | `doctor` and `bench`, for the computer the server runs on |
-| Help | `version` and `help` |
+| Tab    | `tt` commands                                                                                                                                                                                                                     |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Track  | `status`, `start`, `pause`, `resume`, `stop`, with `--at` and `--ago`                                                                                                                                                             |
+| Edit   | `edit`: rename, change the project, billable rate, status, or sessions, or delete a task. Tick 2 or more tasks to change all but their sessions, or delete them, together (`edit --bulk`). Nothing is saved until "Save changes". |
+| Report | `report`, with the first and last day and "combined"                                                                                                                                                                              |
+| Setup  | `setup`. Before setup, Track, Edit, and Report show it first, like `tt`'s first run.                                                                                                                                              |
+| Prompt | `prompt`, and the `init` code for each shell                                                                                                                                                                                      |
+| Doctor | `doctor` and `bench`, for the computer the server runs on                                                                                                                                                                         |
+| Help   | `version` and `help`                                                                                                                                                                                                              |
 
 The server reads and writes with `tt`'s own code, so the rules, output, and messages are the same. It listens only on this computer and only accepts requests from its own page. Times are read in the server's time zone, like `tt` reads them in the terminal's; if the browser's zone is different, the page says so. `TT_CONFIG_DIR` and `TT_DATA_DIR` work as they do for `tt`.
 
@@ -229,7 +229,11 @@ bun run dev            # run from source (same as: bun src/index.ts)
 bun run web            # the web app, reloading on changes (same as: bun src/index.ts web)
 bun run test           # unit + end-to-end tests
 bun run typecheck
+bun lint --fix         # fix lint problems, and list the ones left
+bun fmt                # format everything, including the documentation
 ```
+
+Before every commit, run `bun lint --fix`, `bun fmt`, `bun run typecheck`, and `bun run test`, in that order: lint fixes can need reformatting. CI runs the type check and the tests, but doesn't check linting or formatting.
 
 All work happens directly on `main`, with no branches or pull requests. If CI fails after a push, fix it forward with another commit.
 
@@ -244,30 +248,30 @@ TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
 
 ## Layout
 
-| Path | Contents |
-|---|---|
-| `src/index.ts` | Entry point and `prompt` |
-| `src/diagnostics.ts` | `doctor` and `bench`, and how to re-run this same `tt` (compiled or from source) |
-| `src/commands.ts` | The tracking commands and their menus, `--at` and `--ago`, and first-run setup |
-| `src/setup.ts` | `tt setup`: the synced folder, the computer name, and copying old data |
-| `src/config.ts` | The local settings file, and where the data is |
-| `src/prompt.ts` | `tt prompt` |
-| `src/shells.ts` | `tt init`: the prompt setup for fish, bash, and PowerShell |
-| `src/edit.ts` | `tt edit` and `tt edit --bulk`, and their menus |
-| `src/editing.ts` | The pure parts of `tt edit` (task lists, summaries of several tasks, reading typed times), shared with the web app |
-| `src/report.ts` | `tt report`: its form, date ranges, totals, and output |
-| `src/ui.ts` | Shared menu wrapper, output, and saving |
-| `src/time.ts` | Showing and parsing local times, dates, and durations |
-| `src/billing.ts` | Billable rates and amounts: parsing, showing, and calculating them |
-| `src/tasks.ts` | Task model: merging, time calculations, and timer rules (pure functions) |
-| `src/store.ts` | Reading and appending the JSONL files |
-| `src/cli.ts` | Argument parsing and small pure helpers (no heavy imports) |
-| `src/web/` | The web app: `server.ts` (`tt web`: Bun.serve), `routes.ts` and `api.ts` (the JSON API), and the page (`index.html`, `app.ts`, `style.css`) |
-| `scripts/build.ts` | `bun build --compile` wrapper for all targets |
-| `test/` | Unit tests and end-to-end tests (PTY-driven menu tests on Linux/macOS) |
-| `.github/workflows/compat.yml` | CI on Linux and Windows, and releases (see PLAN.md, Phase 2) |
-| `.github/workflows/macos.yml` | The macOS checks, run only by hand (see [macOS checks](#macos-checks)) |
-| `scripts/ci/` | Checks used by CI: smoke tests, `tt prompt` and `tt init` per shell, macOS signing, and test data for them. They also run locally and never touch your real data or settings. |
+| Path                           | Contents                                                                                                                                                                      |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`                 | Entry point and `prompt`                                                                                                                                                      |
+| `src/diagnostics.ts`           | `doctor` and `bench`, and how to re-run this same `tt` (compiled or from source)                                                                                              |
+| `src/commands.ts`              | The tracking commands and their menus, `--at` and `--ago`, and first-run setup                                                                                                |
+| `src/setup.ts`                 | `tt setup`: the synced folder, the computer name, and copying old data                                                                                                        |
+| `src/config.ts`                | The local settings file, and where the data is                                                                                                                                |
+| `src/prompt.ts`                | `tt prompt`                                                                                                                                                                   |
+| `src/shells.ts`                | `tt init`: the prompt setup for fish, bash, and PowerShell                                                                                                                    |
+| `src/edit.ts`                  | `tt edit` and `tt edit --bulk`, and their menus                                                                                                                               |
+| `src/editing.ts`               | The pure parts of `tt edit` (task lists, summaries of several tasks, reading typed times), shared with the web app                                                            |
+| `src/report.ts`                | `tt report`: its form, date ranges, totals, and output                                                                                                                        |
+| `src/ui.ts`                    | Shared menu wrapper, output, and saving                                                                                                                                       |
+| `src/time.ts`                  | Showing and parsing local times, dates, and durations                                                                                                                         |
+| `src/billing.ts`               | Billable rates and amounts: parsing, showing, and calculating them                                                                                                            |
+| `src/tasks.ts`                 | Task model: merging, time calculations, and timer rules (pure functions)                                                                                                      |
+| `src/store.ts`                 | Reading and appending the JSONL files                                                                                                                                         |
+| `src/cli.ts`                   | Argument parsing and small pure helpers (no heavy imports)                                                                                                                    |
+| `src/web/`                     | The web app: `server.ts` (`tt web`: Bun.serve), `routes.ts` and `api.ts` (the JSON API), and the page (`index.html`, `app.ts`, `style.css`)                                   |
+| `scripts/build.ts`             | `bun build --compile` wrapper for all targets                                                                                                                                 |
+| `test/`                        | Unit tests and end-to-end tests (PTY-driven menu tests on Linux/macOS)                                                                                                        |
+| `.github/workflows/compat.yml` | CI on Linux and Windows, and releases (see PLAN.md, Phase 2)                                                                                                                  |
+| `.github/workflows/macos.yml`  | The macOS checks, run only by hand (see [macOS checks](#macos-checks))                                                                                                        |
+| `scripts/ci/`                  | Checks used by CI: smoke tests, `tt prompt` and `tt init` per shell, macOS signing, and test data for them. They also run locally and never touch your real data or settings. |
 
 ## CI
 
@@ -298,11 +302,11 @@ gh workflow run macos.yml --ref main      # or a release's tag, such as --ref v1
 
 Each push to `main` that passes `compat` becomes a GitHub release, tagged `vX.Y.Z`. That doesn't include the [macOS checks](#macos-checks). Versions follow [semantic versioning](https://semver.org):
 
-| The change | Version | What to do before committing |
-|---|---|---|
-| A fix, or anything else compatible that adds no feature | Patch: 0.2.0 → 0.2.1 | Nothing |
-| A new feature | Minor: 0.2.1 → 0.3.0 | `bun pm version minor --no-git-tag-version` |
-| A breaking change | Major: 0.3.0 → 1.0.0 (while below 1.0.0, a minor is enough) | `bun pm version major --no-git-tag-version` |
+| The change                                              | Version                                                     | What to do before committing                |
+| ------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------- |
+| A fix, or anything else compatible that adds no feature | Patch: 0.2.0 → 0.2.1                                        | Nothing                                     |
+| A new feature                                           | Minor: 0.2.1 → 0.3.0                                        | `bun pm version minor --no-git-tag-version` |
+| A breaking change                                       | Major: 0.3.0 → 1.0.0 (while below 1.0.0, a minor is enough) | `bun pm version major --no-git-tag-version` |
 
 - The release uses the version in `package.json` if it's higher than the newest release tag. Otherwise it adds one to that tag's patch number.
 - CI never commits, so `package.json` holds the last version set by hand. `tt version` shows that when run from source or built locally. Released executables show their release's version.

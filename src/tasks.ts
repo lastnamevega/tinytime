@@ -28,7 +28,8 @@ export interface Task {
 
 // --- Reading and merging ---
 
-const isTime = (v: unknown): v is string => typeof v === "string" && !Number.isNaN(Date.parse(v));
+const isTime = (v: unknown): v is string =>
+  typeof v === "string" && !Number.isNaN(Date.parse(v));
 
 export function isTask(v: any): v is Task {
   return (
@@ -40,7 +41,9 @@ export function isTask(v: any): v is Task {
     (v.rate === undefined || isRate(v.rate)) &&
     (v.status === "in_progress" || v.status === "done") &&
     Array.isArray(v.sessions) &&
-    v.sessions.every((s: any) => isTime(s?.start) && (s.end === null || isTime(s.end))) &&
+    v.sessions.every(
+      (s: any) => isTime(s?.start) && (s.end === null || isTime(s.end)),
+    ) &&
     isTime(v.updatedAt) &&
     typeof v.deleted === "boolean"
   );
@@ -60,7 +63,10 @@ function parseLine(line: string): Task | undefined {
  * written record and is ignored. Any other unreadable line is skipped too, but
  * its line number is returned so the user can be told.
  */
-export function parseLog(text: string): { records: Task[]; badLines: number[] } {
+export function parseLog(text: string): {
+  records: Task[];
+  badLines: number[];
+} {
   const records: Task[] = [];
   const badLines: number[] = [];
   const lines = text.split("\n");
@@ -81,7 +87,8 @@ export function mergeRecords(records: Iterable<Task>): Task[] {
   const newest = new Map<string, Task>();
   for (const r of records) {
     const current = newest.get(r.id);
-    if (!current || Date.parse(r.updatedAt) >= Date.parse(current.updatedAt)) newest.set(r.id, r);
+    if (!current || Date.parse(r.updatedAt) >= Date.parse(current.updatedAt))
+      newest.set(r.id, r);
   }
   return [...newest.values()].filter((t) => !t.deleted);
 }
@@ -89,7 +96,8 @@ export function mergeRecords(records: Iterable<Task>): Task[] {
 // --- Queries ---
 
 export const isRunning = (t: Task) => t.sessions.some((s) => s.end === null);
-export const isPaused = (t: Task) => t.status === "in_progress" && !isRunning(t);
+export const isPaused = (t: Task) =>
+  t.status === "in_progress" && !isRunning(t);
 
 /**
  * Total time over all sessions, each rounded to the nearest second, so the
@@ -104,14 +112,23 @@ export function elapsedMs(task: Task, now: Date): number {
 
 /** Most recently worked on first; running tasks come before all others. */
 export function byRecency(tasks: Task[]): Task[] {
-  const lastStart = (t: Task) => Math.max(0, ...t.sessions.map((s) => Date.parse(s.start)));
+  const lastStart = (t: Task) =>
+    Math.max(0, ...t.sessions.map((s) => Date.parse(s.start)));
   const lastEnd = (t: Task) =>
-    Math.max(0, ...t.sessions.map((s) => (s.end === null ? Number.MAX_SAFE_INTEGER : Date.parse(s.end))));
-  return [...tasks].sort((a, b) => lastEnd(b) - lastEnd(a) || lastStart(b) - lastStart(a));
+    Math.max(
+      0,
+      ...t.sessions.map((s) =>
+        s.end === null ? Number.MAX_SAFE_INTEGER : Date.parse(s.end),
+      ),
+    );
+  return [...tasks].sort(
+    (a, b) => lastEnd(b) - lastEnd(a) || lastStart(b) - lastStart(a),
+  );
 }
 
 /** Normally none or one. Two computers can each have started one before syncing. */
-export const runningTasks = (tasks: Task[]) => byRecency(tasks.filter(isRunning));
+export const runningTasks = (tasks: Task[]) =>
+  byRecency(tasks.filter(isRunning));
 export const pausedTasks = (tasks: Task[]) => byRecency(tasks.filter(isPaused));
 
 /**
@@ -131,7 +148,9 @@ export function cloneCandidates(tasks: Task[], limit = 5): Task[] {
 }
 
 /** Every project, most recently used first. */
-export const recentProjects = (tasks: Task[]) => [...new Set(byRecency(tasks).map((t) => t.project))];
+export const recentProjects = (tasks: Task[]) => [
+  ...new Set(byRecency(tasks).map((t) => t.project)),
+];
 
 // --- Actions ---
 // Each returns only the new copies to append, in the order to append them.
@@ -142,7 +161,9 @@ export const recentProjects = (tasks: Task[]) => [...new Set(byRecency(tasks).ma
  * Otherwise the change would lose the merge and silently disappear.
  */
 function update(task: Task, changes: Partial<Task>, now: Date): Task {
-  const updatedAt = new Date(Math.max(now.getTime(), Date.parse(task.updatedAt) + 1)).toISOString();
+  const updatedAt = new Date(
+    Math.max(now.getTime(), Date.parse(task.updatedAt) + 1),
+  ).toISOString();
   return { ...task, ...changes, updatedAt };
 }
 
@@ -158,7 +179,11 @@ function closeSessions(task: Task, now: Date, at?: Date): Session[] {
   return task.sessions.map((s) => {
     if (s.end !== null) return s;
     const start = Date.parse(s.start);
-    if (at === undefined) return { ...s, end: new Date(Math.max(now.getTime(), start)).toISOString() };
+    if (at === undefined)
+      return {
+        ...s,
+        end: new Date(Math.max(now.getTime(), start)).toISOString(),
+      };
     if (at.getTime() < start) {
       throw new Error(
         `"${task.name}" has been running since ${formatLocal(new Date(start), now)}, which is after ${formatLocal(at, now)}`,
@@ -169,7 +194,11 @@ function closeSessions(task: Task, now: Date, at?: Date): Session[] {
 }
 
 const pause = (task: Task, now: Date, at?: Date) =>
-  update(task, { status: "in_progress", sessions: closeSessions(task, now, at) }, now);
+  update(
+    task,
+    { status: "in_progress", sessions: closeSessions(task, now, at) },
+    now,
+  );
 
 export function pauseRunning(tasks: Task[], now: Date, at?: Date): Task[] {
   return runningTasks(tasks).map((t) => pause(t, now, at));
@@ -198,9 +227,15 @@ export function startTask(
 }
 
 /** Adds a session to a paused task, pausing whatever is running. */
-export function resumeTask(tasks: Task[], id: string, now: Date, at?: Date): Task[] {
+export function resumeTask(
+  tasks: Task[],
+  id: string,
+  now: Date,
+  at?: Date,
+): Task[] {
   const task = tasks.find((t) => t.id === id);
-  if (!task || !isPaused(task)) throw new Error("that task is no longer paused");
+  if (!task || !isPaused(task))
+    throw new Error("that task is no longer paused");
   if (at !== undefined) {
     const lastEnd = Math.max(...task.sessions.map((s) => Date.parse(s.end!)));
     if (at.getTime() < lastEnd) {
@@ -209,27 +244,47 @@ export function resumeTask(tasks: Task[], id: string, now: Date, at?: Date): Tas
       );
     }
   }
-  const sessions = [...task.sessions, { start: (at ?? now).toISOString(), end: null }];
+  const sessions = [
+    ...task.sessions,
+    { start: (at ?? now).toISOString(), end: null },
+  ];
   return [...pauseRunning(tasks, now, at), update(task, { sessions }, now)];
 }
 
 /** Marks a running or paused task done. `at` ends a running session then. */
-export function finishTask(tasks: Task[], id: string, now: Date, at?: Date): Task[] {
+export function finishTask(
+  tasks: Task[],
+  id: string,
+  now: Date,
+  at?: Date,
+): Task[] {
   const task = tasks.find((t) => t.id === id);
-  if (!task || !(isRunning(task) || isPaused(task))) throw new Error("that task is no longer in progress");
-  return [update(task, { status: "done", sessions: closeSessions(task, now, at) }, now)];
+  if (!task || !(isRunning(task) || isPaused(task)))
+    throw new Error("that task is no longer in progress");
+  return [
+    update(
+      task,
+      { status: "done", sessions: closeSessions(task, now, at) },
+      now,
+    ),
+  ];
 }
 
 // --- Corrections (tt edit) ---
 
-const sessionEnd = (s: Session, now: Date) => (s.end === null ? now.getTime() : Date.parse(s.end));
+const sessionEnd = (s: Session, now: Date) =>
+  s.end === null ? now.getTime() : Date.parse(s.end);
 
 /**
  * Why `session` can't be saved alongside the task's `others`, or undefined if
  * it can. Only the session being changed is checked, so an odd old session
  * never blocks fixing a different one.
  */
-export function sessionProblem(session: Session, others: Session[], now: Date): string | undefined {
+export function sessionProblem(
+  session: Session,
+  others: Session[],
+  now: Date,
+): string | undefined {
   const start = Date.parse(session.start);
   if (start > now.getTime()) return "A session can't start in the future";
   if (session.end !== null) {
@@ -238,16 +293,23 @@ export function sessionProblem(session: Session, others: Session[], now: Date): 
     if (end > now.getTime()) return "A session can't end in the future";
   }
   const end = sessionEnd(session, now);
-  const clash = others.find((o) => start < sessionEnd(o, now) && Date.parse(o.start) < end);
+  const clash = others.find(
+    (o) => start < sessionEnd(o, now) && Date.parse(o.start) < end,
+  );
   if (clash) return "It overlaps another session of this task";
   // Two sessions that both start at the same moment overlap, even if zero-length.
-  if (others.some((o) => Date.parse(o.start) === start)) return "It overlaps another session of this task";
+  if (others.some((o) => Date.parse(o.start) === start))
+    return "It overlaps another session of this task";
   return undefined;
 }
 
 /** Marks a draft done or in progress. Done ends a running session now. */
 export function withStatus(task: Task, status: Status, now: Date): Task {
-  return { ...task, status, sessions: status === "done" ? closeSessions(task, now) : task.sessions };
+  return {
+    ...task,
+    status,
+    sessions: status === "done" ? closeSessions(task, now) : task.sessions,
+  };
 }
 
 /** Which copy of a task was loaded, to notice if it changed since. */
@@ -261,17 +323,22 @@ function unchangedSince(tasks: Task[], draft: TaskCopy, several = false): Task {
   const current = tasks.find((t) => t.id === draft.id);
   if (!current) {
     const which = several ? "one of those tasks" : "that task";
-    throw new Error(`${which} was deleted meanwhile, probably on another computer. Nothing was saved.`);
+    throw new Error(
+      `${which} was deleted meanwhile, probably on another computer. Nothing was saved.`,
+    );
   }
   if (current.updatedAt !== draft.updatedAt) {
     const which = several ? `"${current.name}"` : "that task";
-    throw new Error(`${which} changed meanwhile, probably on another computer. Nothing was saved.`);
+    throw new Error(
+      `${which} changed meanwhile, probably on another computer. Nothing was saved.`,
+    );
   }
   return current;
 }
 
 /** Whether a draft differs from the task it was loaded from. */
-export const editKey = (t: Task) => JSON.stringify([t.name, t.project, t.rate, t.status, t.sessions]);
+export const editKey = (t: Task) =>
+  JSON.stringify([t.name, t.project, t.rate, t.status, t.sessions]);
 
 /**
  * Saves an edited copy of a task. `draft.updatedAt` must still be the task's
@@ -279,14 +346,32 @@ export const editKey = (t: Task) => JSON.stringify([t.name, t.project, t.rate, t
  */
 export function editTask(tasks: Task[], draft: Task, now: Date): Task[] {
   const current = unchangedSince(tasks, draft);
-  if (!draft.sessions.length) throw new Error("a task needs at least one session");
-  if (draft.sessions.some((s) => s.end !== null && Date.parse(s.end) < Date.parse(s.start))) {
+  if (!draft.sessions.length)
+    throw new Error("a task needs at least one session");
+  if (
+    draft.sessions.some(
+      (s) => s.end !== null && Date.parse(s.end) < Date.parse(s.start),
+    )
+  ) {
     throw new Error("a session can't end before it starts");
   }
-  if (draft.sessions.filter((s) => s.end === null).length > 1) throw new Error("only one session can be running");
+  if (draft.sessions.filter((s) => s.end === null).length > 1)
+    throw new Error("only one session can be running");
   const { name, project, rate, status } = draft;
-  const sessions = [...draft.sessions].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-  return [update(current, withStatus({ ...current, name, project, rate, status, sessions }, status, now), now)];
+  const sessions = [...draft.sessions].sort(
+    (a, b) => Date.parse(a.start) - Date.parse(b.start),
+  );
+  return [
+    update(
+      current,
+      withStatus(
+        { ...current, name, project, rate, status, sessions },
+        status,
+        now,
+      ),
+      now,
+    ),
+  ];
 }
 
 /** Deletes a task, unless it changed since it was loaded. */
@@ -308,7 +393,11 @@ export interface BulkChanges {
 }
 
 /** A draft of one task with the changes. Done ends a running session now. */
-export function withChanges(task: Task, { name, project, rate, status }: BulkChanges, now: Date): Task {
+export function withChanges(
+  task: Task,
+  { name, project, rate, status }: BulkChanges,
+  now: Date,
+): Task {
   const draft: Task = {
     ...task,
     name: name ?? task.name,
@@ -322,23 +411,41 @@ export function withChanges(task: Task, { name, project, rate, status }: BulkCha
  * Changes several tasks, or none of them if any changed since it was loaded.
  * Tasks the changes make no difference to are left out.
  */
-export function editTasks(tasks: Task[], loaded: TaskCopy[], changes: BulkChanges, now: Date): Task[] {
+export function editTasks(
+  tasks: Task[],
+  loaded: TaskCopy[],
+  changes: BulkChanges,
+  now: Date,
+): Task[] {
   return loaded
     .map((l) => unchangedSince(tasks, l, true))
     .flatMap((current) => {
       const draft = withChanges(current, changes, now);
-      return editKey(draft) === editKey(current) ? [] : [update(current, draft, now)];
+      return editKey(draft) === editKey(current)
+        ? []
+        : [update(current, draft, now)];
     });
 }
 
 /** Deletes several tasks, or none of them if any changed since it was loaded. */
-export function deleteTasks(tasks: Task[], loaded: TaskCopy[], now: Date): Task[] {
-  return loaded.map((l) => update(unchangedSince(tasks, l, true), { deleted: true }, now));
+export function deleteTasks(
+  tasks: Task[],
+  loaded: TaskCopy[],
+  now: Date,
+): Task[] {
+  return loaded.map((l) =>
+    update(unchangedSince(tasks, l, true), { deleted: true }, now),
+  );
 }
 
 /** Other tasks with time that overlaps this one's, for a warning. */
 export function overlappingTasks(tasks: Task[], task: Task, now: Date): Task[] {
   const overlaps = (a: Session, b: Session) =>
-    Date.parse(a.start) < sessionEnd(b, now) && Date.parse(b.start) < sessionEnd(a, now);
-  return tasks.filter((t) => t.id !== task.id && t.sessions.some((s) => task.sessions.some((own) => overlaps(s, own))));
+    Date.parse(a.start) < sessionEnd(b, now) &&
+    Date.parse(b.start) < sessionEnd(a, now);
+  return tasks.filter(
+    (t) =>
+      t.id !== task.id &&
+      t.sessions.some((s) => task.sessions.some((own) => overlaps(s, own))),
+  );
 }

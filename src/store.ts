@@ -2,7 +2,15 @@
 // reads every .jsonl file in the data folder (PLAN.md, "Sync"). src/config.ts
 // says which folder and which file.
 
-import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readdirSync, readSync } from "node:fs";
+import {
+  appendFileSync,
+  closeSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readSync,
+} from "node:fs";
 import path from "node:path";
 import { mergeRecords, parseLog, type Task } from "./tasks";
 
@@ -10,7 +18,9 @@ import { mergeRecords, parseLog, type Task } from "./tasks";
 export function logFiles(dir: string): string[] {
   try {
     // Sorted so that a tie between two files resolves the same way everywhere.
-    return readdirSync(dir).filter((f) => f.endsWith(".jsonl")).sort();
+    return readdirSync(dir)
+      .filter((f) => f.endsWith(".jsonl"))
+      .sort();
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw err;
@@ -18,7 +28,9 @@ export function logFiles(dir: string): string[] {
 }
 
 /** Every record in one folder, oldest first per file, without merging. */
-export async function readRecords(dir: string): Promise<{ records: Task[]; unreadable: string[] }> {
+export async function readRecords(
+  dir: string,
+): Promise<{ records: Task[]; unreadable: string[] }> {
   const records: Task[] = [];
   const unreadable: string[] = [];
   for (const file of logFiles(dir)) {
@@ -41,14 +53,21 @@ export async function loadTasks(dir: string): Promise<Loaded> {
 }
 
 /** Appends all the copies in one write, so a change to two tasks stays together. */
-export function appendTasks(dir: string, tasks: Task[], fileName: string): void {
+export function appendTasks(
+  dir: string,
+  tasks: Task[],
+  fileName: string,
+): void {
   if (tasks.length === 0) return;
   mkdirSync(dir, { recursive: true });
   const file = path.join(dir, fileName);
   // If an earlier write was cut short, start a new line. Otherwise this record
   // would be joined to the broken one and lost with it.
   const separator = endsMidLine(file) ? "\n" : "";
-  appendFileSync(file, separator + tasks.map((t) => JSON.stringify(t) + "\n").join(""));
+  appendFileSync(
+    file,
+    separator + tasks.map((t) => JSON.stringify(t) + "\n").join(""),
+  );
 }
 
 function endsMidLine(file: string): boolean {

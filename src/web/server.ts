@@ -13,7 +13,8 @@ export function serveWeb(port?: number) {
   if (port === undefined) {
     const fromEnv = process.env.PORT?.trim();
     port = fromEnv ? parsePort(fromEnv) : DEFAULT_WEB_PORT;
-    if (port === undefined) return fail(`PORT must be a number from 0 to 65535, got "${fromEnv}"`, 2);
+    if (port === undefined)
+      return fail(`PORT must be a number from 0 to 65535, got "${fromEnv}"`, 2);
   }
 
   let server: Bun.Server<undefined>;
@@ -30,11 +31,16 @@ export function serveWeb(port?: number) {
       },
       // Reload the page on changes when running from source; the compiled `tt`
       // serves the page as bundled at build time.
-      development: !isCompiled() && process.env.NODE_ENV !== "production" && { hmr: true, console: true },
+      development: !isCompiled() &&
+        process.env.NODE_ENV !== "production" && { hmr: true, console: true },
     });
   } catch (err) {
     const code = (err as { code?: string }).code;
-    if (code === "EADDRINUSE") return fail(`port ${port} is in use. Try another: tt web --port N (0 picks a free one)`, 1);
+    if (code === "EADDRINUSE")
+      return fail(
+        `port ${port} is in use. Try another: tt web --port N (0 picks a free one)`,
+        1,
+      );
     throw err;
   }
 
@@ -57,4 +63,7 @@ function fail(message: string, code: number) {
   process.exitCode = code;
 }
 
-const SIGNALS = process.platform === "win32" ? (["SIGINT"] as const) : (["SIGINT", "SIGTERM", "SIGHUP"] as const);
+const SIGNALS =
+  process.platform === "win32"
+    ? (["SIGINT"] as const)
+    : (["SIGINT", "SIGTERM", "SIGHUP"] as const);

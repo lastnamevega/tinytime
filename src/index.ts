@@ -10,7 +10,9 @@ import pkg from "../package.json" with { type: "json" };
 
 // No top-level await: `--bytecode` builds are CommonJS.
 main(parseArgs(process.argv.slice(2))).catch((err) => {
-  process.stderr.write(`tt: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.stderr.write(
+    `tt: ${err instanceof Error ? err.message : String(err)}\n`,
+  );
   process.exitCode = 1;
 });
 
@@ -19,7 +21,9 @@ async function main(cmd: Command) {
     case "prompt":
       return runPrompt();
     case "version":
-      return void process.stdout.write(`tt ${pkg.version} (bun ${Bun.version}, ${process.platform}-${process.arch})\n`);
+      return void process.stdout.write(
+        `tt ${pkg.version} (bun ${Bun.version}, ${process.platform}-${process.arch})\n`,
+      );
     case "help":
       return void process.stdout.write(HELP);
     case "doctor":
@@ -35,7 +39,9 @@ async function main(cmd: Command) {
     case "setup":
       return (await import("./commands")).runSetupCommand(cmd.options);
     case "init":
-      return void process.stdout.write((await import("./shells")).INIT[cmd.shell]);
+      return void process.stdout.write(
+        (await import("./shells")).INIT[cmd.shell],
+      );
     case "error":
       process.stderr.write(`tt: ${cmd.message}\n`);
       process.exitCode = 2;
@@ -58,7 +64,10 @@ async function runPrompt() {
     if (empty && byHand) process.stderr.write(promptHint(empty));
   } catch (err) {
     process.stdout.write("tt?"); // Something's wrong; `tt status` shows what.
-    if (byHand) process.stderr.write("\n" + promptHint(err instanceof Error ? err : new Error(String(err))));
+    if (byHand)
+      process.stderr.write(
+        "\n" + promptHint(err instanceof Error ? err : new Error(String(err))),
+      );
   }
 }
 

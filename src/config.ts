@@ -4,7 +4,13 @@
 //
 // Only node:* builtins are imported: `tt prompt` loads this on every redraw.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -27,9 +33,17 @@ export function configDir(): string {
   if (env.TT_CONFIG_DIR) return path.resolve(env.TT_CONFIG_DIR);
   const home = os.homedir();
   // Local, not Roaming: the computer name must not follow the user to another PC.
-  if (platform === "win32") return path.join(env.LOCALAPPDATA || path.join(home, "AppData", "Local"), "tinytime");
-  if (platform === "darwin") return path.join(home, "Library", "Application Support", "tinytime");
-  return path.join(env.XDG_CONFIG_HOME || path.join(home, ".config"), "tinytime");
+  if (platform === "win32")
+    return path.join(
+      env.LOCALAPPDATA || path.join(home, "AppData", "Local"),
+      "tinytime",
+    );
+  if (platform === "darwin")
+    return path.join(home, "Library", "Application Support", "tinytime");
+  return path.join(
+    env.XDG_CONFIG_HOME || path.join(home, ".config"),
+    "tinytime",
+  );
 }
 
 export const configFile = () => path.join(configDir(), "config.json");
@@ -50,8 +64,14 @@ export function readConfig(): Config | undefined {
   } catch {
     value = undefined;
   }
-  if (typeof value?.dataDir !== "string" || !path.isAbsolute(value.dataDir) || computerNameProblem(value.computer)) {
-    throw new Error(`the settings in ${file} are damaged. Run "tt setup" to replace them.`);
+  if (
+    typeof value?.dataDir !== "string" ||
+    !path.isAbsolute(value.dataDir) ||
+    computerNameProblem(value.computer)
+  ) {
+    throw new Error(
+      `the settings in ${file} are damaged. Run "tt setup" to replace them.`,
+    );
   }
   return { dataDir: value.dataDir, computer: value.computer };
 }
@@ -73,7 +93,11 @@ export function writeConfig(config: Config): void {
 export function dataLocation(): Location | undefined {
   const override = process.env.TT_DATA_DIR;
   const config = readConfig();
-  if (override) return { dir: path.resolve(override), file: `${config?.computer ?? defaultComputerName()}.jsonl` };
+  if (override)
+    return {
+      dir: path.resolve(override),
+      file: `${config?.computer ?? defaultComputerName()}.jsonl`,
+    };
   return config && { dir: config.dataDir, file: `${config.computer}.jsonl` };
 }
 
@@ -107,7 +131,8 @@ export function defaultComputerName(hostname = os.hostname()): string {
 /** Turns a typed folder into an absolute path: drops quotes and expands "~". */
 export function expandFolder(input: string, home = os.homedir()): string {
   let p = input.trim().replace(/^(["'])(.*)\1$/, "$2");
-  if (p === "~" || p.startsWith("~/") || p.startsWith("~\\")) p = path.join(home, p.slice(1));
+  if (p === "~" || p.startsWith("~/") || p.startsWith("~\\"))
+    p = path.join(home, p.slice(1));
   return path.resolve(p);
 }
 
@@ -115,16 +140,34 @@ export function expandFolder(input: string, home = os.homedir()): string {
 export function legacyDataDir(): string {
   const { env, platform } = process;
   const home = os.homedir();
-  if (platform === "win32") return path.join(env.LOCALAPPDATA || path.join(home, "AppData", "Local"), "tinytime", "data");
-  if (platform === "darwin") return path.join(home, "Library", "Application Support", "tinytime", "data");
-  return path.join(env.XDG_DATA_HOME || path.join(home, ".local", "share"), "tinytime");
+  if (platform === "win32")
+    return path.join(
+      env.LOCALAPPDATA || path.join(home, "AppData", "Local"),
+      "tinytime",
+      "data",
+    );
+  if (platform === "darwin")
+    return path.join(
+      home,
+      "Library",
+      "Application Support",
+      "tinytime",
+      "data",
+    );
+  return path.join(
+    env.XDG_DATA_HOME || path.join(home, ".local", "share"),
+    "tinytime",
+  );
 }
 
 /**
  * The Dropbox folder, if one can be found: from Dropbox's own info.json, or
  * else ~/Dropbox. Used only to prefill the setup question.
  */
-export function findDropbox(home = os.homedir(), env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function findDropbox(
+  home = os.homedir(),
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
   const infoFiles = [
     path.join(home, ".dropbox", "info.json"),
     env.APPDATA && path.join(env.APPDATA, "Dropbox", "info.json"),
@@ -139,5 +182,8 @@ export function findDropbox(home = os.homedir(), env: NodeJS.ProcessEnv = proces
       // Not there, or not readable: try the next one.
     }
   }
-  return [path.join(home, "Dropbox"), path.join(home, "Library", "CloudStorage", "Dropbox")].find((f) => existsSync(f));
+  return [
+    path.join(home, "Dropbox"),
+    path.join(home, "Library", "CloudStorage", "Dropbox"),
+  ].find((f) => existsSync(f));
 }

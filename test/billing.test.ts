@@ -1,11 +1,26 @@
 import { describe, expect, test } from "bun:test";
-import { amountCents, formatMoney, formatRate, parseRate, type Rate } from "../src/billing";
+import {
+  amountCents,
+  formatMoney,
+  formatRate,
+  parseRate,
+  type Rate,
+} from "../src/billing";
 
 const HOUR = 3_600_000;
 
 describe("parseRate", () => {
   test("hourly forms", () => {
-    for (const text of ["85/hr", "85/h", "85/hour", "$85/hr", " $85 / HR ", "85 per hour", "85 hourly", "85.00/hr"]) {
+    for (const text of [
+      "85/hr",
+      "85/h",
+      "85/hour",
+      "$85/hr",
+      " $85 / HR ",
+      "85 per hour",
+      "85 hourly",
+      "85.00/hr",
+    ]) {
       expect(parseRate(text)).toEqual({ type: "hourly", cents: 8500 });
     }
   });
@@ -20,15 +35,31 @@ describe("parseRate", () => {
     expect(parseRate("19.99/hr")).toEqual({ type: "hourly", cents: 1999 });
     expect(parseRate("0.07/hr")).toEqual({ type: "hourly", cents: 7 });
     expect(parseRate("85.5/hr")).toEqual({ type: "hourly", cents: 8550 });
-    expect(parseRate("$1,234,567.89 flat")).toEqual({ type: "flat", cents: 123456789 });
+    expect(parseRate("$1,234,567.89 flat")).toEqual({
+      type: "flat",
+      cents: 123456789,
+    });
   });
 
   test("a number without /hr or flat isn't guessed", () => {
-    for (const text of ["85", "$85.50"]) expect(parseRate(text)).toContain("needs to say /hr or flat");
+    for (const text of ["85", "$85.50"])
+      expect(parseRate(text)).toContain("needs to say /hr or flat");
   });
 
   test("rejects anything else with a message", () => {
-    for (const text of ["", "abc", "flat", "/hr", "-5/hr", "85.123/hr", "1,50/hr", "85.", "85/day", "5e3 flat", "€85/hr"]) {
+    for (const text of [
+      "",
+      "abc",
+      "flat",
+      "/hr",
+      "-5/hr",
+      "85.123/hr",
+      "1,50/hr",
+      "85.",
+      "85/day",
+      "5e3 flat",
+      "€85/hr",
+    ]) {
       expect(parseRate(text)).toContain("isn't a rate");
     }
     expect(parseRate("0/hr")).toContain("more than $0");
@@ -37,7 +68,11 @@ describe("parseRate", () => {
   });
 
   test("what formatRate shows can be typed back", () => {
-    const rates: Rate[] = [{ type: "hourly", cents: 8550 }, { type: "flat", cents: 123456 }, { type: "hourly", cents: 5 }];
+    const rates: Rate[] = [
+      { type: "hourly", cents: 8550 },
+      { type: "flat", cents: 123456 },
+      { type: "hourly", cents: 5 },
+    ];
     for (const rate of rates) expect(parseRate(formatRate(rate))).toEqual(rate);
   });
 });

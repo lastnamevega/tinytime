@@ -1,7 +1,8 @@
 // Argument routing. Kept free of heavy imports so the
 // `prompt` path (called on every shell prompt redraw) stays fast.
 
-export type TrackingCommand = "start" | "pause" | "resume" | "stop" | "status" | "edit";
+export type TrackingCommand =
+  "start" | "pause" | "resume" | "stop" | "status" | "edit";
 
 export interface ReportOptions {
   /** Dates as typed. src/report.ts checks them. */
@@ -32,7 +33,11 @@ export const SHELLS = ["fish", "bash", "powershell"] as const;
 export type Shell = (typeof SHELLS)[number];
 
 export type Command =
-  | { kind: "track"; command: TrackingCommand; options: TrackOptions & EditOptions }
+  | {
+      kind: "track";
+      command: TrackingCommand;
+      options: TrackOptions & EditOptions;
+    }
   | { kind: "report"; options: ReportOptions }
   | { kind: "setup"; options: SetupOptions }
   | { kind: "init"; shell: Shell }
@@ -65,7 +70,10 @@ export function parseArgs(argv: string[]): Command {
     case "init": {
       const shell = rest[0] === "pwsh" ? "powershell" : rest[0];
       if (rest.length !== 1 || !SHELLS.includes(shell as Shell)) {
-        return { kind: "error", message: `init: name a shell: tt init ${SHELLS.join(", tt init ")}` };
+        return {
+          kind: "error",
+          message: `init: name a shell: tt init ${SHELLS.join(", tt init ")}`,
+        };
       }
       return { kind: "init", shell: shell as Shell };
     }
@@ -74,10 +82,14 @@ export function parseArgs(argv: string[]): Command {
     case "doctor":
       return { kind: "doctor" };
     case "bench": {
-      if (rest[0] === undefined) return { kind: "bench", runs: DEFAULT_BENCH_RUNS };
+      if (rest[0] === undefined)
+        return { kind: "bench", runs: DEFAULT_BENCH_RUNS };
       const runs = Number(rest[0]);
       if (!Number.isInteger(runs) || runs < 1 || runs > 1000) {
-        return { kind: "error", message: `bench: runs must be an integer from 1 to 1000, got "${rest[0]}"` };
+        return {
+          kind: "error",
+          message: `bench: runs must be an integer from 1 to 1000, got "${rest[0]}"`,
+        };
       }
       return { kind: "bench", runs };
     }
@@ -93,7 +105,10 @@ export function parseArgs(argv: string[]): Command {
     case "help":
       return { kind: "help" };
     default:
-      return { kind: "error", message: `unknown command "${cmd}". Run "tt --help".` };
+      return {
+        kind: "error",
+        message: `unknown command "${cmd}". Run "tt --help".`,
+      };
   }
 }
 
@@ -104,7 +119,10 @@ export function parseArgs(argv: string[]): Command {
  * look like it worked. edit accepts only "--bulk", and status nothing.
  */
 function parseTrackArgs(cmd: TrackingCommand, args: string[]): Command {
-  const error = (message: string): Command => ({ kind: "error", message: `${cmd}: ${message}` });
+  const error = (message: string): Command => ({
+    kind: "error",
+    message: `${cmd}: ${message}`,
+  });
   const timed = cmd !== "status" && cmd !== "edit";
   const options: TrackOptions & EditOptions = {};
   for (let i = 0; i < args.length; i++) {
@@ -118,12 +136,17 @@ function parseTrackArgs(cmd: TrackingCommand, args: string[]): Command {
     let value = match[2];
     if (value === undefined) {
       const parts: string[] = [];
-      while (i + 1 < args.length && !args[i + 1]!.startsWith("--")) parts.push(args[++i]!);
+      while (i + 1 < args.length && !args[i + 1]!.startsWith("--"))
+        parts.push(args[++i]!);
       value = parts.join(" ");
     }
     const example = name === "at" ? "--at 9:15 AM" : "--ago 20m";
-    if (!value.trim()) return error(`--${name} needs a ${name === "at" ? "time" : "duration"}, such as ${example}`);
-    if (options.at !== undefined || options.ago !== undefined) return error("give --at or --ago only once");
+    if (!value.trim())
+      return error(
+        `--${name} needs a ${name === "at" ? "time" : "duration"}, such as ${example}`,
+      );
+    if (options.at !== undefined || options.ago !== undefined)
+      return error("give --at or --ago only once");
     options[name] = value;
   }
   return { kind: "track", command: cmd, options };
@@ -131,14 +154,18 @@ function parseTrackArgs(cmd: TrackingCommand, args: string[]): Command {
 
 /** Accepts "--folder PATH" and "--name NAME", with or without "=". */
 function parseSetupArgs(args: string[]): Command {
-  const error = (message: string): Command => ({ kind: "error", message: `setup: ${message}` });
+  const error = (message: string): Command => ({
+    kind: "error",
+    message: `setup: ${message}`,
+  });
   const options: SetupOptions = {};
   for (let i = 0; i < args.length; i++) {
     const match = /^--(folder|name)(?:=(.*))?$/.exec(args[i]!);
     if (!match) return error(`unexpected argument "${args[i]}"`);
     const name = match[1] as "folder" | "name";
     const value = match[2] ?? args[++i];
-    if (!value?.trim() || value.startsWith("--")) return error(`--${name} needs a value`);
+    if (!value?.trim() || value.startsWith("--"))
+      return error(`--${name} needs a value`);
     if (options[name] !== undefined) return error(`--${name} was given twice`);
     options[name] = value;
   }
@@ -147,7 +174,10 @@ function parseSetupArgs(args: string[]): Command {
 
 /** Accepts "--from DATE" and "--from=DATE", the same for --to, and --combined. */
 function parseReportArgs(args: string[]): Command {
-  const error = (message: string): Command => ({ kind: "error", message: `report: ${message}` });
+  const error = (message: string): Command => ({
+    kind: "error",
+    message: `report: ${message}`,
+  });
   const options: ReportOptions = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--combined") {
@@ -158,7 +188,8 @@ function parseReportArgs(args: string[]): Command {
     if (!match) return error(`unexpected argument "${args[i]}"`);
     const name = match[1] as "from" | "to";
     const value = match[2] ?? args[++i];
-    if (!value?.trim() || value.startsWith("--")) return error(`--${name} needs a date, such as --${name} 2026-12-31`);
+    if (!value?.trim() || value.startsWith("--"))
+      return error(`--${name} needs a date, such as --${name} 2026-12-31`);
     if (options[name] !== undefined) return error(`--${name} was given twice`);
     options[name] = value;
   }
@@ -167,7 +198,10 @@ function parseReportArgs(args: string[]): Command {
 
 /** Accepts "--port N" and "--port=N". 0 picks a free port. */
 function parseWebArgs(args: string[]): Command {
-  const error = (message: string): Command => ({ kind: "error", message: `web: ${message}` });
+  const error = (message: string): Command => ({
+    kind: "error",
+    message: `web: ${message}`,
+  });
   let port: number | undefined;
   for (let i = 0; i < args.length; i++) {
     const match = /^--port(?:=(.*))?$/.exec(args[i]!);
@@ -175,7 +209,8 @@ function parseWebArgs(args: string[]): Command {
     if (port !== undefined) return error("--port was given twice");
     const value = match[1] ?? args[++i] ?? "";
     const parsed = parsePort(value);
-    if (parsed === undefined) return error(`--port must be a number from 0 to 65535, got "${value}"`);
+    if (parsed === undefined)
+      return error(`--port must be a number from 0 to 65535, got "${value}"`);
     port = parsed;
   }
   return port === undefined ? { kind: "web" } : { kind: "web", port };
@@ -254,8 +289,15 @@ export interface BenchStats {
 export function summarize(samples: number[]): BenchStats {
   if (samples.length === 0) throw new Error("no samples");
   const s = [...samples].sort((a, b) => a - b);
-  const at = (q: number) => s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)]!;
+  const at = (q: number) =>
+    s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)]!;
   const mid = Math.floor(s.length / 2);
   const median = s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
-  return { runs: s.length, min: s[0]!, median, p95: at(0.95), max: s[s.length - 1]! };
+  return {
+    runs: s.length,
+    min: s[0]!,
+    median,
+    p95: at(0.95),
+    max: s[s.length - 1]!,
+  };
 }

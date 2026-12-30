@@ -2,7 +2,11 @@
 
 Work directly on `main`. Don't create branches or pull requests.
 
-- Before committing, run `bun run typecheck` and `bun run test`.
+- Every changeset must be linted and formatted, documentation and workflow files included. Before committing or handing over changes, run these from the project root, in this order:
+  1. `bun lint --fix`, and fix any errors it leaves
+  2. `bun fmt`, last of the two because lint fixes can need reformatting
+  3. `bun run typecheck`
+  4. `bun run test`
 - After pushing, check the `compat` CI run. If something fails, fix it forward with a new commit on `main`.
 
 ## Bun
@@ -39,6 +43,13 @@ test("hello world", () => {
   expect(1).toBe(1);
 });
 ```
+
+## Formatting and linting
+
+Use `bun fmt` instead of `prettier`, and `bun lint` instead of `eslint`. The project uses their default settings.
+
+- `bun lint --fix` fixes what it can and lists the rest. Don't add new warnings.
+- `bun fmt --check` and `bun lint` only report, and don't change any files
 
 ## Type checking
 

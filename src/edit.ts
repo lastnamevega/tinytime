@@ -37,7 +37,15 @@ import {
   type TaskCopy,
 } from "./tasks";
 import { formatDateTime, formatSession, TIME_FORMAT_HINT } from "./time";
-import { askRate, chooseProject, describe, Exit, openMenu, save, type Menu } from "./ui";
+import {
+  askRate,
+  chooseProject,
+  describe,
+  Exit,
+  openMenu,
+  save,
+  type Menu,
+} from "./ui";
 
 export async function edit(tasks: Task[]) {
   if (!tasks.length) throw new Exit("there are no tasks to edit", 1);
@@ -56,24 +64,52 @@ export async function edit(tasks: Task[]) {
         { value: "project", label: "Change project", hint: draft.project },
         draft.status === "done"
           ? { value: "status", label: "Mark as in progress" }
-          : { value: "status", label: "Mark as done", hint: isRunning(draft) ? "stops the timer" : undefined },
-        { value: "sessions", label: "Change times", hint: plural(draft.sessions.length, "session") },
-        { value: "rate", label: "Change billable rate", hint: draft.rate ? formatRate(draft.rate) : "none" },
+          : {
+              value: "status",
+              label: "Mark as done",
+              hint: isRunning(draft) ? "stops the timer" : undefined,
+            },
+        {
+          value: "sessions",
+          label: "Change times",
+          hint: plural(draft.sessions.length, "session"),
+        },
+        {
+          value: "rate",
+          label: "Change billable rate",
+          hint: draft.rate ? formatRate(draft.rate) : "none",
+        },
         { value: "delete", label: "Delete this task…" },
-        changed ? { value: "save", label: "Save changes" } : { value: "quit", label: "Close", hint: "nothing changed" },
+        changed
+          ? { value: "save", label: "Save changes" }
+          : { value: "quit", label: "Close", hint: "nothing changed" },
       ],
       next,
     );
     next = "save";
     switch (action) {
       case "name":
-        draft = { ...draft, name: await menu.text("Task name", "Name", draft.name) };
+        draft = {
+          ...draft,
+          name: await menu.text("Task name", "Name", draft.name),
+        };
         break;
       case "project":
-        draft = { ...draft, project: await chooseProject(menu, recentProjects(tasks), draft.project) };
+        draft = {
+          ...draft,
+          project: await chooseProject(
+            menu,
+            recentProjects(tasks),
+            draft.project,
+          ),
+        };
         break;
       case "status":
-        draft = withStatus(draft, draft.status === "done" ? "in_progress" : "done", new Date());
+        draft = withStatus(
+          draft,
+          draft.status === "done" ? "in_progress" : "done",
+          new Date(),
+        );
         break;
       case "sessions":
         draft = await editSessions(menu, draft);
@@ -86,7 +122,11 @@ export async function edit(tasks: Task[]) {
           next = undefined;
           break;
         }
-        return menu.close((await save((current, now) => deleteTask(current, original, now))).changed.map(deleted));
+        return menu.close(
+          (
+            await save((current, now) => deleteTask(current, original, now))
+          ).changed.map(deleted),
+        );
       case "save":
         return menu.close(await saveDraft(draft));
       case "quit":
@@ -112,10 +152,16 @@ export async function saveDraft(draft: Task): Promise<string[]> {
 /** `tt edit --bulk`: the same changes to 2 or more tasks, saved together. */
 export async function bulkEdit(tasks: Task[]) {
   if (!tasks.length) throw new Exit("there are no tasks to edit", 1);
-  if (tasks.length === 1) throw new Exit('there\'s only one task. To edit it, run "tt edit" alone.', 1);
+  if (tasks.length === 1)
+    throw new Exit(
+      'there\'s only one task. To edit it, run "tt edit" alone.',
+      1,
+    );
   const menu = await openMenu("edit --bulk");
   const originals = await chooseTasks(menu, tasks);
-  menu.info(firstLines(originals.map((t) => `${t.name} · ${t.project}`)).join("\n"));
+  menu.info(
+    firstLines(originals.map((t) => `${t.name} · ${t.project}`)).join("\n"),
+  );
   const count = originals.length;
   let changes: BulkChanges = {};
   let next: string | undefined;
@@ -126,10 +172,26 @@ export async function bulkEdit(tasks: Task[]) {
     const action = await menu.select(
       bulkSummary(drafts, now),
       [
-        { value: "name", label: "Rename", hint: inCommon(drafts, (t) => t.name) ?? "mixed" },
-        { value: "project", label: "Change project", hint: inCommon(drafts, (t) => t.project) ?? "mixed" },
-        { value: "status", label: "Change status", hint: inCommon(drafts, statusText) ?? "mixed" },
-        { value: "rate", label: "Change billable rate", hint: ratesText(drafts) },
+        {
+          value: "name",
+          label: "Rename",
+          hint: inCommon(drafts, (t) => t.name) ?? "mixed",
+        },
+        {
+          value: "project",
+          label: "Change project",
+          hint: inCommon(drafts, (t) => t.project) ?? "mixed",
+        },
+        {
+          value: "status",
+          label: "Change status",
+          hint: inCommon(drafts, statusText) ?? "mixed",
+        },
+        {
+          value: "rate",
+          label: "Change billable rate",
+          hint: ratesText(drafts),
+        },
         { value: "delete", label: `Delete these ${count} tasks…` },
         changesAny(originals, changes, now)
           ? { value: "save", label: "Save changes" }
@@ -139,23 +201,38 @@ export async function bulkEdit(tasks: Task[]) {
     );
     switch (action) {
       case "name": {
-        const typed = await menu.input(`Name for all ${count} tasks (empty: each keeps its own)`, () => undefined, {
-          initialValue: changes.name,
-        });
+        const typed = await menu.input(
+          `Name for all ${count} tasks (empty: each keeps its own)`,
+          () => undefined,
+          {
+            initialValue: changes.name,
+          },
+        );
         changes = { ...changes, name: typed || undefined };
         break;
       }
       case "project":
-        changes = { ...changes, project: await askBulkProject(menu, tasks, drafts, changes) };
+        changes = {
+          ...changes,
+          project: await askBulkProject(menu, tasks, drafts, changes),
+        };
         break;
       case "status":
-        changes = { ...changes, status: await askBulkStatus(menu, originals, changes) };
+        changes = {
+          ...changes,
+          status: await askBulkStatus(menu, originals, changes),
+        };
         break;
       case "rate":
         changes = { ...changes, rate: await askBulkRate(menu, changes) };
         break;
       case "delete":
-        if (!(await menu.confirm(`Delete these ${count} tasks and all their time?`))) break;
+        if (
+          !(await menu.confirm(
+            `Delete these ${count} tasks and all their time?`,
+          ))
+        )
+          break;
         return menu.close(await deleteBulk(originals));
       case "save":
         return menu.close(await saveBulk(originals, changes));
@@ -170,17 +247,29 @@ export async function bulkEdit(tasks: Task[]) {
 async function chooseTasks(menu: Menu, tasks: Task[]): Promise<Task[]> {
   let ids: string[] | undefined;
   for (;;) {
-    ids = await menu.searchMany("Edit which tasks? Select 2 or more", pickOptions(tasks), ids);
+    ids = await menu.searchMany(
+      "Edit which tasks? Select 2 or more",
+      pickOptions(tasks),
+      ids,
+    );
     const selected = new Set(ids);
-    if (selected.size >= 2) return byRecency(tasks).filter((t) => selected.has(t.id));
-    menu.warn('Select at least 2 tasks, with Tab. To edit one task, run "tt edit" alone.');
+    if (selected.size >= 2)
+      return byRecency(tasks).filter((t) => selected.has(t.id));
+    menu.warn(
+      'Select at least 2 tasks, with Tab. To edit one task, run "tt edit" alone.',
+    );
   }
 }
 
 // Each of these returns undefined for "each keeps its own", which is always
 // offered, so a choice can be taken back without cancelling the others.
 
-async function askBulkProject(menu: Menu, tasks: Task[], drafts: Task[], changes: BulkChanges) {
+async function askBulkProject(
+  menu: Menu,
+  tasks: Task[],
+  drafts: Task[],
+  changes: BulkChanges,
+) {
   const choice = await menu.select(
     "Change project?",
     [
@@ -190,14 +279,26 @@ async function askBulkProject(menu: Menu, tasks: Task[], drafts: Task[], changes
     changes.project === undefined ? "set" : "keep",
   );
   if (choice === "keep") return undefined;
-  return chooseProject(menu, recentProjects(tasks), inCommon(drafts, (t) => t.project));
+  return chooseProject(
+    menu,
+    recentProjects(tasks),
+    inCommon(drafts, (t) => t.project),
+  );
 }
 
-async function askBulkStatus(menu: Menu, originals: Task[], changes: BulkChanges): Promise<BulkChanges["status"]> {
+async function askBulkStatus(
+  menu: Menu,
+  originals: Task[],
+  changes: BulkChanges,
+): Promise<BulkChanges["status"]> {
   const choice = await menu.select(
     "Status",
     [
-      { value: "done", label: "Mark all as done", hint: originals.some(isRunning) ? "stops the timer" : undefined },
+      {
+        value: "done",
+        label: "Mark all as done",
+        hint: originals.some(isRunning) ? "stops the timer" : undefined,
+      },
       { value: "in_progress", label: "Mark all as in progress" },
       { value: "keep", label: "Each keeps its own" },
     ],
@@ -206,11 +307,18 @@ async function askBulkStatus(menu: Menu, originals: Task[], changes: BulkChanges
   return choice === "keep" ? undefined : (choice as BulkChanges["status"]);
 }
 
-async function askBulkRate(menu: Menu, changes: BulkChanges): Promise<BulkChanges["rate"]> {
+async function askBulkRate(
+  menu: Menu,
+  changes: BulkChanges,
+): Promise<BulkChanges["rate"]> {
   const choice = await menu.select(
     "Billable rate",
     [
-      { value: "set", label: "Set a rate for all…", hint: "a flat rate is charged for each task" },
+      {
+        value: "set",
+        label: "Set a rate for all…",
+        hint: "a flat rate is charged for each task",
+      },
       { value: "remove", label: "Remove the rate from all" },
       { value: "keep", label: "Each keeps its own" },
     ],
@@ -220,17 +328,30 @@ async function askBulkRate(menu: Menu, changes: BulkChanges): Promise<BulkChange
   if (choice === "remove") return null;
   const problem = (v: string) => {
     const rate = parseRate(v);
-    return !v.trim() ? `Type a rate, ${RATE_HINT}` : typeof rate === "string" ? rate : undefined;
+    return !v.trim()
+      ? `Type a rate, ${RATE_HINT}`
+      : typeof rate === "string"
+        ? rate
+        : undefined;
   };
-  const typed = await menu.input(`Billable rate for all (${RATE_HINT})`, problem, {
-    initialValue: changes.rate ? formatRate(changes.rate) : undefined,
-  });
+  const typed = await menu.input(
+    `Billable rate for all (${RATE_HINT})`,
+    problem,
+    {
+      initialValue: changes.rate ? formatRate(changes.rate) : undefined,
+    },
+  );
   const rate = parseRate(typed);
   return typeof rate === "string" ? undefined : rate; // checked above
 }
 
-export async function saveBulk(loaded: TaskCopy[], changes: BulkChanges): Promise<string[]> {
-  const { changed, now } = await save((current, now) => editTasks(current, loaded, changes, now));
+export async function saveBulk(
+  loaded: TaskCopy[],
+  changes: BulkChanges,
+): Promise<string[]> {
+  const { changed, now } = await save((current, now) =>
+    editTasks(current, loaded, changes, now),
+  );
   if (!changed.length) return ["Nothing was changed."];
   const same = loaded.length - changed.length;
   return [
@@ -240,15 +361,22 @@ export async function saveBulk(loaded: TaskCopy[], changes: BulkChanges): Promis
 }
 
 export async function deleteBulk(loaded: TaskCopy[]): Promise<string[]> {
-  const { changed } = await save((current, now) => deleteTasks(current, loaded, now));
-  return [`Deleted ${plural(changed.length, "task")}.`, ...firstLines(changed.map(deleted))];
+  const { changed } = await save((current, now) =>
+    deleteTasks(current, loaded, now),
+  );
+  return [
+    `Deleted ${plural(changed.length, "task")}.`,
+    ...firstLines(changed.map(deleted)),
+  ];
 }
 
 /** Lists sessions to change, delete, or add to, until "Done". */
 async function editSessions(menu: Menu, draft: Task): Promise<Task> {
   let next: string | undefined;
   for (;;) {
-    const sessions = [...draft.sessions].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    const sessions = [...draft.sessions].sort(
+      (a, b) => Date.parse(a.start) - Date.parse(b.start),
+    );
     const now = new Date();
     const choice = await menu.select(
       "Which session?",
@@ -265,46 +393,99 @@ async function editSessions(menu: Menu, draft: Task): Promise<Task> {
     );
     if (choice === "back") return draft;
     if (choice === "add") {
-      draft = { ...draft, sessions: [...sessions, await newSession(menu, sessions)] };
+      draft = {
+        ...draft,
+        sessions: [...sessions, await newSession(menu, sessions)],
+      };
       next = "back";
       continue;
     }
     const i = Number(choice);
-    const updated = await editSession(menu, sessions[i]!, sessions.filter((_, j) => j !== i));
+    const updated = await editSession(
+      menu,
+      sessions[i]!,
+      sessions.filter((_, j) => j !== i),
+    );
     if (updated === "back") {
       next = choice;
       continue;
     }
     if (updated === "delete" && sessions.length === 1) {
-      menu.warn('A task needs at least one session. To remove the whole task, choose "Delete this task…".');
+      menu.warn(
+        'A task needs at least one session. To remove the whole task, choose "Delete this task…".',
+      );
       next = choice;
       continue;
     }
-    draft = { ...draft, sessions: sessions.flatMap((s, j) => (j !== i ? [s] : updated === "delete" ? [] : [updated])) };
+    draft = {
+      ...draft,
+      sessions: sessions.flatMap((s, j) =>
+        j !== i ? [s] : updated === "delete" ? [] : [updated],
+      ),
+    };
     next = "back";
   }
 }
 
-async function editSession(menu: Menu, s: Session, others: Session[]): Promise<Session | "delete" | "back"> {
+async function editSession(
+  menu: Menu,
+  s: Session,
+  others: Session[],
+): Promise<Session | "delete" | "back"> {
   const running = s.end === null;
   const action = await menu.select(formatSession(s), [
     { value: "start", label: "Change start" },
-    { value: "end", label: running ? "Set an end time" : "Change end", hint: running ? "pauses the timer" : undefined },
+    {
+      value: "end",
+      label: running ? "Set an end time" : "Change end",
+      hint: running ? "pauses the timer" : undefined,
+    },
     { value: "delete", label: "Delete this session" },
     { value: "back", label: "Back" },
   ]);
   if (action === "back" || action === "delete") return action;
   if (action === "start") {
-    return { ...s, start: await askTime(menu, "Start", s.start, new Date(s.start), (start) => ({ ...s, start }), others) };
+    return {
+      ...s,
+      start: await askTime(
+        menu,
+        "Start",
+        s.start,
+        new Date(s.start),
+        (start) => ({ ...s, start }),
+        others,
+      ),
+    };
   }
-  const end = await askTime(menu, "End", s.end, new Date(s.start), (end) => ({ ...s, end }), others);
+  const end = await askTime(
+    menu,
+    "End",
+    s.end,
+    new Date(s.start),
+    (end) => ({ ...s, end }),
+    others,
+  );
   return { ...s, end };
 }
 
 async function newSession(menu: Menu, others: Session[]): Promise<Session> {
   // The start is checked on its own first, with a placeholder end at the same moment.
-  const start = await askTime(menu, "Start", null, new Date(), (start) => ({ start, end: start }), others);
-  const end = await askTime(menu, "End", null, new Date(start), (end) => ({ start, end }), others);
+  const start = await askTime(
+    menu,
+    "Start",
+    null,
+    new Date(),
+    (start) => ({ start, end: start }),
+    others,
+  );
+  const end = await askTime(
+    menu,
+    "End",
+    null,
+    new Date(start),
+    (end) => ({ start, end }),
+    others,
+  );
   return { start, end };
 }
 
@@ -321,9 +502,14 @@ async function askTime(
   toSession: (iso: string) => Session,
   others: Session[],
 ): Promise<string> {
-  const shown = current === null ? undefined : formatDateTime(new Date(current));
-  const check = (input: string) => timeProblem(input, current, day, toSession, others);
-  const typed = await menu.input(`${label} (${TIME_FORMAT_HINT})`, check, { initialValue: shown, placeholder: TIME_FORMAT_HINT });
+  const shown =
+    current === null ? undefined : formatDateTime(new Date(current));
+  const check = (input: string) =>
+    timeProblem(input, current, day, toSession, others);
+  const typed = await menu.input(`${label} (${TIME_FORMAT_HINT})`, check, {
+    initialValue: shown,
+    placeholder: TIME_FORMAT_HINT,
+  });
   // menu.input only returns once `check` passes, so this is a time.
   return resolveTime(typed, current, day) as string;
 }

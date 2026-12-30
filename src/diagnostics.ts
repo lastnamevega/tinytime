@@ -9,15 +9,23 @@ import { configFile, dataLocation, readConfig } from "./config";
 import { formatTime } from "./time";
 
 export const VERSION = pkg.version;
-export const versionLine = () => `tt ${pkg.version} (bun ${Bun.version}, ${process.platform}-${process.arch})`;
+export const versionLine = () =>
+  `tt ${pkg.version} (bun ${Bun.version}, ${process.platform}-${process.arch})`;
 
 /** `tt doctor`: name and value pairs. */
 export function doctorRows(): [string, string][] {
-  const configStatus = safe(() => (readConfig() ? configFile() : `${configFile()} (not set up yet: run "tt setup")`));
+  const configStatus = safe(() =>
+    readConfig()
+      ? configFile()
+      : `${configFile()} (not set up yet: run "tt setup")`,
+  );
   const dataFile = safe(() => {
     const location = dataLocation();
     if (!location) return "not set up yet";
-    return path.join(location.dir, location.file) + (process.env.TT_DATA_DIR ? " (from TT_DATA_DIR)" : "");
+    return (
+      path.join(location.dir, location.file) +
+      (process.env.TT_DATA_DIR ? " (from TT_DATA_DIR)" : "")
+    );
   });
   const now = new Date();
   const utcOffset = now.toTimeString().replace(/^\S+ /, ""); // "GMT-0800 (Pacific Standard Time)"
@@ -29,7 +37,10 @@ export function doctorRows(): [string, string][] {
         : env.PROMPT
           ? "cmd.exe (likely)"
           : "unknown"
-      : ((env.FISH_VERSION ? "fish" : undefined) ?? parentProcessName() ?? env.SHELL ?? "unknown");
+      : ((env.FISH_VERSION ? "fish" : undefined) ??
+        parentProcessName() ??
+        env.SHELL ??
+        "unknown");
   return [
     ["tt version", pkg.version],
     ["bun", `${Bun.version} (${Bun.revision.slice(0, 8)})`],
@@ -39,11 +50,29 @@ export function doctorRows(): [string, string][] {
     ["shell", shellHint],
     ["TERM", env.TERM ?? "(unset)"],
     ["TERM_PROGRAM", env.TERM_PROGRAM ?? "(unset)"],
-    ["Windows Terminal", process.platform === "win32" ? (env.WT_SESSION ? "yes" : "no (conhost?)") : "n/a"],
+    [
+      "Windows Terminal",
+      process.platform === "win32"
+        ? env.WT_SESSION
+          ? "yes"
+          : "no (conhost?)"
+        : "n/a",
+    ],
     ["stdin TTY", String(!!process.stdin.isTTY)],
     ["stdout TTY", String(!!process.stdout.isTTY)],
-    ["size", process.stdout.isTTY ? `${process.stdout.columns}x${process.stdout.rows}` : "n/a"],
-    ["locale", env.LC_ALL || env.LC_CTYPE || env.LANG || Intl.DateTimeFormat().resolvedOptions().locale],
+    [
+      "size",
+      process.stdout.isTTY
+        ? `${process.stdout.columns}x${process.stdout.rows}`
+        : "n/a",
+    ],
+    [
+      "locale",
+      env.LC_ALL ||
+        env.LC_CTYPE ||
+        env.LANG ||
+        Intl.DateTimeFormat().resolvedOptions().locale,
+    ],
     ["time zone", Intl.DateTimeFormat().resolvedOptions().timeZone],
     ["local time", `${now.toDateString()} ${formatTime(now)} ${utcOffset}`],
     ["config file", configStatus],
@@ -67,7 +96,9 @@ export const isCompiled = () => !/\.(ts|tsx|js|mjs|cjs)$/.test(Bun.main);
 
 /** Arguments that run this same `tt`, compiled or from source. */
 export function selfCommand(args: string[]): string[] {
-  return isCompiled() ? [process.execPath, ...args] : [process.execPath, path.join(import.meta.dir, "index.ts"), ...args];
+  return isCompiled()
+    ? [process.execPath, ...args]
+    : [process.execPath, path.join(import.meta.dir, "index.ts"), ...args];
 }
 
 /**
@@ -82,7 +113,10 @@ export function bench(argv: string[], runs: number): string {
     const t0 = performance.now();
     const r = Bun.spawnSync(argv, { stdout: "pipe", stderr: "pipe" });
     samples.push(performance.now() - t0);
-    if (r.exitCode !== 0) throw new Error(`bench run ${i + 1} failed (exit ${r.exitCode}): ${r.stderr.toString()}`);
+    if (r.exitCode !== 0)
+      throw new Error(
+        `bench run ${i + 1} failed (exit ${r.exitCode}): ${r.stderr.toString()}`,
+      );
   }
   const s = summarize(samples);
   const f = (n: number) => `${n.toFixed(1)} ms`;
@@ -92,13 +126,18 @@ export function bench(argv: string[], runs: number): string {
     `  median ${f(s.median)}`,
     `  p95    ${f(s.p95)}`,
     `  max    ${f(s.max)}`,
-    s.median <= 50 ? "  PASS: median <= 50 ms" : "  CHECK: median > 50 ms (target is <= 50 ms)",
+    s.median <= 50
+      ? "  PASS: median <= 50 ms"
+      : "  CHECK: median > 50 ms (target is <= 50 ms)",
     "",
   ].join("\n");
 }
 
 function parentProcessName(): string | undefined {
-  const r = Bun.spawnSync(["ps", "-o", "comm=", "-p", String(process.ppid)], { stdout: "pipe", stderr: "ignore" });
+  const r = Bun.spawnSync(["ps", "-o", "comm=", "-p", String(process.ppid)], {
+    stdout: "pipe",
+    stderr: "ignore",
+  });
   const name = r.exitCode === 0 ? r.stdout.toString().trim() : "";
   return name ? name.replace(/^-/, "") : undefined;
 }

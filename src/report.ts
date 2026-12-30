@@ -4,7 +4,14 @@
 import { amountCents, formatMoney, formatRate } from "./billing";
 import { formatElapsed, roundToSecond, type ReportOptions } from "./cli";
 import type { Task } from "./tasks";
-import { DATE_FORMAT_HINT, formatDate, formatDateTime, nextDay, parseLocalDate, startOfDay } from "./time";
+import {
+  DATE_FORMAT_HINT,
+  formatDate,
+  formatDateTime,
+  nextDay,
+  parseLocalDate,
+  startOfDay,
+} from "./time";
 import { Exit, openMenu, print } from "./ui";
 
 /** Local midnight at the start of the first and last day. Both days are included. */
@@ -46,10 +53,15 @@ export async function report(tasks: Task[], options: ReportOptions) {
   if (options.from !== undefined || options.to !== undefined) {
     const range = resolveRange(options, tasks, new Date());
     if (typeof range === "string") throw new Exit(`report: ${range}`, 2);
-    return print(formatReport(buildReport(tasks, range, new Date(), options.combined)));
+    return print(
+      formatReport(buildReport(tasks, range, new Date(), options.combined)),
+    );
   }
 
-  const menu = await openMenu("report", 'Or give the dates, such as "tt report --from 2026-01-01".');
+  const menu = await openMenu(
+    "report",
+    'Or give the dates, such as "tt report --from 2026-01-01".',
+  );
   const opened = new Date();
   const today = formatDate(opened);
   const problem = (o: ReportOptions) => {
@@ -61,16 +73,30 @@ export async function report(tasks: Task[], options: ReportOptions) {
     const date = v.trim() ? parseLocalDate(v) : undefined;
     return typeof date === "string" ? date : undefined;
   };
-  const from = await menu.input(`Start date (${DATE_FORMAT_HINT}, or empty for the first entry)`, checkStart, {
-    initialValue: today,
-    placeholder: "first entry",
-  });
-  const to = await menu.input(`End date (${DATE_FORMAT_HINT})`, (v) => problem({ from, to: v.trim() || today }), {
-    initialValue: today,
-    placeholder: today,
-  });
-  const combined = options.combined ?? (await menu.confirm("Combine tasks with the same name and project?"));
-  const range = resolveRange({ from, to: to || today }, tasks, opened) as DateRange; // checked above
+  const from = await menu.input(
+    `Start date (${DATE_FORMAT_HINT}, or empty for the first entry)`,
+    checkStart,
+    {
+      initialValue: today,
+      placeholder: "first entry",
+    },
+  );
+  const to = await menu.input(
+    `End date (${DATE_FORMAT_HINT})`,
+    (v) => problem({ from, to: v.trim() || today }),
+    {
+      initialValue: today,
+      placeholder: today,
+    },
+  );
+  const combined =
+    options.combined ??
+    (await menu.confirm("Combine tasks with the same name and project?"));
+  const range = resolveRange(
+    { from, to: to || today },
+    tasks,
+    opened,
+  ) as DateRange; // checked above
   menu.close(formatReport(buildReport(tasks, range, new Date(), combined)));
 }
 
@@ -78,17 +104,24 @@ export async function report(tasks: Task[], options: ReportOptions) {
  * The dates to cover, or an error message. No start means from the first
  * entry if there is an end; no end means through today.
  */
-export function resolveRange({ from, to }: ReportOptions, tasks: Task[], now: Date): DateRange | string {
+export function resolveRange(
+  { from, to }: ReportOptions,
+  tasks: Task[],
+  now: Date,
+): DateRange | string {
   const last = to ? parseLocalDate(to) : startOfDay(now);
   if (typeof last === "string") return last;
   if (!from) {
-    const starts = tasks.flatMap((t) => t.sessions.map((s) => Date.parse(s.start)));
+    const starts = tasks.flatMap((t) =>
+      t.sessions.map((s) => Date.parse(s.start)),
+    );
     const first = starts.reduce((a, b) => Math.min(a, b), last.getTime());
     return { from: startOfDay(new Date(first)), to: last };
   }
   const first = parseLocalDate(from);
   if (typeof first === "string") return first;
-  if (first > last) return `the start date (${formatDate(first)}) is after the end date (${formatDate(last)})`;
+  if (first > last)
+    return `the start date (${formatDate(first)}) is after the end date (${formatDate(last)})`;
   return { from: first, to: last };
 }
 
@@ -104,11 +137,19 @@ export function resolveRange({ from, to }: ReportOptions, tasks: Task[], now: Da
  * started, so reports for back-to-back periods never bill it twice. Projects
  * and the total add up their rows' amounts.
  */
-export function buildReport(tasks: Task[], range: DateRange, now: Date, combined = false): Report {
+export function buildReport(
+  tasks: Task[],
+  range: DateRange,
+  now: Date,
+  combined = false,
+): Report {
   const rangeStart = range.from.getTime();
   const rangeEnd = nextDay(range.to).getTime();
   const projects = new Map<string, Map<string, ReportRow>>();
-  const billing = new Map<string, { flatCents: number; hourlyMs: Map<number, number> }>();
+  const billing = new Map<
+    string,
+    { flatCents: number; hourlyMs: Map<number, number> }
+  >();
 
   for (const task of tasks) {
     let ms = 0;
@@ -117,12 +158,18 @@ export function buildReport(tasks: Task[], range: DateRange, now: Date, combined
     for (const s of task.sessions) {
       const start = Date.parse(s.start);
       // Never before the start, in case another computer's clock is ahead.
-      const end = Math.max(start, s.end === null ? now.getTime() : Date.parse(s.end));
+      const end = Math.max(
+        start,
+        s.end === null ? now.getTime() : Date.parse(s.end),
+      );
       // The second part keeps a timer started this very moment.
-      if (start >= rangeEnd || (end <= rangeStart && start < rangeStart)) continue;
+      if (start >= rangeEnd || (end <= rangeStart && start < rangeStart))
+        continue;
       included = true;
       running ||= s.end === null;
-      ms += roundToSecond(Math.min(end, rangeEnd) - Math.max(start, rangeStart));
+      ms += roundToSecond(
+        Math.min(end, rangeEnd) - Math.max(start, rangeStart),
+      );
     }
     if (!included) continue;
 
@@ -132,13 +179,26 @@ export function buildReport(tasks: Task[], range: DateRange, now: Date, combined
     const started = Math.min(...task.sessions.map((s) => Date.parse(s.start)));
     const row = rows.get(key);
     const flatElsewhere = task.rate?.type === "flat" && started < rangeStart;
-    const rate = task.rate && formatRate(task.rate) + (flatElsewhere ? `, counted on ${formatDate(new Date(started))}` : "");
+    const rate =
+      task.rate &&
+      formatRate(task.rate) +
+        (flatElsewhere ? `, counted on ${formatDate(new Date(started))}` : "");
     const billingKey = JSON.stringify([task.project, key]);
-    const billed = billing.get(billingKey) ?? { flatCents: 0, hourlyMs: new Map<number, number>() };
+    const billed = billing.get(billingKey) ?? {
+      flatCents: 0,
+      hourlyMs: new Map<number, number>(),
+    };
     billing.set(billingKey, billed);
-    if (task.rate?.type === "hourly") billed.hourlyMs.set(task.rate.cents, (billed.hourlyMs.get(task.rate.cents) ?? 0) + ms);
+    if (task.rate?.type === "hourly")
+      billed.hourlyMs.set(
+        task.rate.cents,
+        (billed.hourlyMs.get(task.rate.cents) ?? 0) + ms,
+      );
     else if (task.rate && !flatElsewhere) billed.flatCents += task.rate.cents;
-    const hourlyCents = [...billed.hourlyMs].reduce((total, [cents, t]) => total + amountCents({ type: "hourly", cents }, t), 0);
+    const hourlyCents = [...billed.hourlyMs].reduce(
+      (total, [cents, t]) => total + amountCents({ type: "hourly", cents }, t),
+      0,
+    );
     rows.set(key, {
       name: task.name,
       ms: (row?.ms ?? 0) + ms,
@@ -150,17 +210,28 @@ export function buildReport(tasks: Task[], range: DateRange, now: Date, combined
     });
   }
 
-  const sum = (items: { ms: number }[]) => items.reduce((total, i) => total + i.ms, 0);
+  const sum = (items: { ms: number }[]) =>
+    items.reduce((total, i) => total + i.ms, 0);
   const sumCents = (items: { cents?: number }[]) =>
-    items.some((i) => i.cents !== undefined) ? items.reduce((total, i) => total + (i.cents ?? 0), 0) : undefined;
+    items.some((i) => i.cents !== undefined)
+      ? items.reduce((total, i) => total + (i.cents ?? 0), 0)
+      : undefined;
   const result = [...projects].map(([project, byKey]) => {
     const rows = [...byKey.values()].sort(
-      (a, b) => b.ms - a.ms || a.name.localeCompare(b.name) || a.started.getTime() - b.started.getTime(),
+      (a, b) =>
+        b.ms - a.ms ||
+        a.name.localeCompare(b.name) ||
+        a.started.getTime() - b.started.getTime(),
     );
     return { project, ms: sum(rows), cents: sumCents(rows), rows };
   });
   result.sort((a, b) => b.ms - a.ms || a.project.localeCompare(b.project));
-  return { range, totalMs: sum(result), totalCents: sumCents(result), projects: result };
+  return {
+    range,
+    totalMs: sum(result),
+    totalCents: sumCents(result),
+    projects: result,
+  };
 }
 
 /**
@@ -168,18 +239,28 @@ export function buildReport(tasks: Task[], range: DateRange, now: Date, combined
  * off below. Times and amounts come before names, so long names don't break
  * the columns. Without any rates, there is no amount column.
  */
-export function formatReport({ range, totalMs, totalCents, projects }: Report): string[] {
+export function formatReport({
+  range,
+  totalMs,
+  totalCents,
+  projects,
+}: Report): string[] {
   const heading = `Report: ${formatDate(range.from)} to ${formatDate(range.to)}`;
   if (!projects.length) return [heading, "", "No time was tracked."];
   return [
     heading,
     "",
-    ...projects.flatMap((p) => [`${formatElapsed(p.ms)}  ${amount(p.cents)}${p.project}`, ...p.rows.map((r, i) => formatRow(r, i, p.rows)), ""]),
+    ...projects.flatMap((p) => [
+      `${formatElapsed(p.ms)}  ${amount(p.cents)}${p.project}`,
+      ...p.rows.map((r, i) => formatRow(r, i, p.rows)),
+      "",
+    ]),
     `${formatElapsed(totalMs)}  ${amount(totalCents)}Total`,
   ];
 }
 
-const amount = (cents?: number) => (cents === undefined ? "" : `${formatMoney(cents)}  `);
+const amount = (cents?: number) =>
+  cents === undefined ? "" : `${formatMoney(cents)}  `;
 
 function formatRow(r: ReportRow, i: number, rows: ReportRow[]): string {
   const branch = i === rows.length - 1 ? "└─" : "├─";
@@ -188,7 +269,9 @@ function formatRow(r: ReportRow, i: number, rows: ReportRow[]): string {
   const notes = [
     r.tasks > 1 ? `${r.tasks} tasks` : "",
     // Tells tasks with the same name apart.
-    rows.some((o) => o !== r && o.name === r.name) ? `started ${formatDateTime(r.started)}` : "",
+    rows.some((o) => o !== r && o.name === r.name)
+      ? `started ${formatDateTime(r.started)}`
+      : "",
     r.running ? "running" : "",
     ...(r.rates ?? []),
   ].filter(Boolean);

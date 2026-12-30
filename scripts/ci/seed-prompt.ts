@@ -16,7 +16,12 @@ if (!dir) {
 
 const now = Date.now();
 const iso = (minAgo: number) => new Date(now - minAgo * 60_000).toISOString();
-const task = (id: string, name: string, sessions: Task["sessions"], status: Task["status"]): Task => ({
+const task = (
+  id: string,
+  name: string,
+  sessions: Task["sessions"],
+  status: Task["status"],
+): Task => ({
   id,
   name,
   project: "Website",
@@ -27,9 +32,24 @@ const task = (id: string, name: string, sessions: Task["sessions"], status: Task
 });
 
 const fillers = Array.from({ length: Number(fillerArg) }, (_, i) =>
-  task(`filler-${i}`, `Filler task ${i}`, [{ start: iso(100_000 + i * 60), end: iso(100_000 + i * 60 - 30) }], "done"),
+  task(
+    `filler-${i}`,
+    `Filler task ${i}`,
+    [{ start: iso(100_000 + i * 60), end: iso(100_000 + i * 60 - 30) }],
+    "done",
+  ),
 );
 // 30 minutes earlier, plus 53 minutes so far.
-const running = task("prompt-check", "ABC-123 Fix login redirect", [{ start: iso(200), end: iso(170) }, { start: iso(53), end: null }], "in_progress");
+const running = task(
+  "prompt-check",
+  "ABC-123 Fix login redirect",
+  [
+    { start: iso(200), end: iso(170) },
+    { start: iso(53), end: null },
+  ],
+  "in_progress",
+);
 appendTasks(dir, [...fillers, running], "ci.jsonl");
-console.log(`seeded ${dir}${fillers.length ? ` with ${fillers.length} finished tasks` : ""}`);
+console.log(
+  `seeded ${dir}${fillers.length ? ` with ${fillers.length} finished tasks` : ""}`,
+);

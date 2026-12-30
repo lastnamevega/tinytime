@@ -21,14 +21,18 @@ export type EmptyReason = "not-set-up" | "not-running";
  * `empty` says which. If syncing shows several running timers, "+1" (and so
  * on) says how many others.
  */
-export async function promptSegment(now = new Date()): Promise<{ text: string; empty?: EmptyReason }> {
+export async function promptSegment(
+  now = new Date(),
+): Promise<{ text: string; empty?: EmptyReason }> {
   const location = dataLocation();
   if (!location) return { text: "", empty: "not-set-up" };
   const running = runningTasks((await loadTasks(location.dir)).tasks);
   const task = running[0];
   if (!task) return { text: "", empty: "not-running" };
   const others = running.length > 1 ? ` +${running.length - 1}` : "";
-  return { text: `▶ ${shorten(task.name, MAX_PROMPT_NAME)} ${formatElapsedMinutes(elapsedMs(task, now))}${others}` };
+  return {
+    text: `▶ ${shorten(task.name, MAX_PROMPT_NAME)} ${formatElapsedMinutes(elapsedMs(task, now))}${others}`,
+  };
 }
 
 /**
@@ -36,7 +40,8 @@ export async function promptSegment(now = new Date()): Promise<{ text: string; e
  * "tt?"). Never shown when a shell prompt runs it.
  */
 export function promptHint(empty: EmptyReason | Error): string {
-  const purpose = '"tt prompt" is meant for your shell prompt; "tt init" shows how to add it.';
+  const purpose =
+    '"tt prompt" is meant for your shell prompt; "tt init" shows how to add it.';
   if (empty instanceof Error) {
     return `tt prompt: a shell prompt would show "tt?" because of this error: ${empty.message}\n`;
   }
@@ -49,5 +54,10 @@ export function promptHint(empty: EmptyReason | Error): string {
 /** Cuts text to `max` characters (code points, so emoji aren't split), ending in "…". */
 export function shorten(text: string, max: number): string {
   const chars = Array.from(text.trim().replace(/\s+/g, " "));
-  return chars.length <= max ? chars.join("") : chars.slice(0, max - 1).join("").trimEnd() + "…";
+  return chars.length <= max
+    ? chars.join("")
+    : chars
+        .slice(0, max - 1)
+        .join("")
+        .trimEnd() + "…";
 }
