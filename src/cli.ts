@@ -17,6 +17,11 @@ export interface TrackOptions {
   ago?: string;
 }
 
+export interface EditOptions {
+  /** Edit several tasks at once. */
+  bulk?: boolean;
+}
+
 /** Given values are used without asking. */
 export interface SetupOptions {
   folder?: string;
@@ -27,7 +32,7 @@ export const SHELLS = ["fish", "bash", "powershell"] as const;
 export type Shell = (typeof SHELLS)[number];
 
 export type Command =
-  | { kind: "track"; command: TrackingCommand; options: TrackOptions }
+  | { kind: "track"; command: TrackingCommand; options: TrackOptions & EditOptions }
   | { kind: "report"; options: ReportOptions }
   | { kind: "setup"; options: SetupOptions }
   | { kind: "init"; shell: Shell }
@@ -96,13 +101,17 @@ export function parseArgs(argv: string[]): Command {
  * start, pause, resume and stop accept "--at TIME" or "--ago DURATION". The
  * value runs up to the next option, so `--at 9:15 AM` works without quotes.
  * Anything else is rejected rather than ignored: `tt start Some name` would
- * look like it worked.
+ * look like it worked. edit accepts only "--bulk", and status nothing.
  */
 function parseTrackArgs(cmd: TrackingCommand, args: string[]): Command {
   const error = (message: string): Command => ({ kind: "error", message: `${cmd}: ${message}` });
   const timed = cmd !== "status" && cmd !== "edit";
-  const options: TrackOptions = {};
+  const options: TrackOptions & EditOptions = {};
   for (let i = 0; i < args.length; i++) {
+    if (cmd === "edit" && args[i] === "--bulk") {
+      options.bulk = true;
+      continue;
+    }
     const match = timed ? /^--(at|ago)(?:=(.*))?$/.exec(args[i]!) : null;
     if (!match) return error(`unexpected argument "${args[i]}"`);
     const name = match[1] as "at" | "ago";
@@ -191,6 +200,7 @@ Usage:
       --ago DURATION         Any of these four, as of 20m, 1h, 1h30m or 1:30 ago
   tt status                  Show the current task, its elapsed time and billable amount
   tt edit                    Fix a task's name, project, rate, status or times, or delete it
+      --bulk                 Change (all but the times) or delete 2 or more tasks at once
   tt report                  Show time and billable amounts per task and project. Asks for the dates, unless given:
       --from YYYY-MM-DD      First day (if left out: the first entry)
       --to YYYY-MM-DD        Last day, included (if left out: today)

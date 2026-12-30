@@ -7,7 +7,7 @@
 
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { parseRate, type Rate } from "../billing";
+import { isRate, parseRate, type Rate } from "../billing";
 import { HELP, parseArgs, type ReportOptions, type TrackOptions } from "../cli";
 import { check, effectiveTime, statusLines, withTime } from "../commands";
 import {
@@ -23,7 +23,7 @@ import {
   type Location,
 } from "../config";
 import { bench, doctorRows, formatDoctor, selfCommand, VERSION, versionLine } from "../diagnostics";
-import { deleted, saveDraft } from "../edit";
+import { deleteBulk, deleted, saveBulk, saveDraft } from "../edit";
 import { promptHint, promptSegment } from "../prompt";
 import { buildReport, formatReport, resolveRange } from "../report";
 import { checkWritable, copyOldData, copyOldDataQuestion, findOldData, folderProblem } from "../setup";
@@ -38,7 +38,9 @@ import {
   resumeTask,
   runningTasks,
   startTask,
+  type BulkChanges,
   type Task,
+  type TaskCopy,
 } from "../tasks";
 import { formatDate } from "../time";
 import { commit, Exit, save } from "../ui";
@@ -235,6 +237,45 @@ export async function deleteEdit(body: { id?: unknown; updatedAt?: unknown }): P
   await tasksOrExit();
   const draft = { id: body.id, updatedAt: body.updatedAt };
   return (await save((current, now) => deleteTask(current, draft, now))).changed.map(deleted);
+}
+
+/** Makes the same changes to 2 or more tasks, as `tt edit --bulk`. All are saved, or none. */
+export async function saveBulkEdit(body: { tasks?: unknown; changes?: unknown }): Promise<string[]> {
+  const loaded = severalOrExit(body.tasks);
+  const changes = bulkChangesOrExit(body.changes);
+  await tasksOrExit();
+  return saveBulk(loaded, changes);
+}
+
+export async function deleteBulkEdit(body: { tasks?: unknown }): Promise<string[]> {
+  const loaded = severalOrExit(body.tasks);
+  await tasksOrExit();
+  return deleteBulk(loaded);
+}
+
+/** At least 2 different tasks. Each `updatedAt` must still be current when saving. */
+function severalOrExit(list: unknown): TaskCopy[] {
+  if (!Array.isArray(list) || !list.every((t) => typeof t?.id === "string" && typeof t?.updatedAt === "string")) {
+    throw new Exit("which tasks?", 2);
+  }
+  const byId = new Map<string, TaskCopy>(list.map((t) => [t.id, { id: t.id, updatedAt: t.updatedAt }]));
+  if (byId.size < 2) throw new Exit("Select at least 2 tasks", 2);
+  return [...byId.values()];
+}
+
+function bulkChangesOrExit(input: unknown): BulkChanges {
+  if (typeof input !== "object" || input === null) throw new Exit("which changes?", 2);
+  const { name, project, rate, status, ...rest } = input as Record<string, unknown>;
+  if ("sessions" in rest) throw new Exit("times can only be changed on one task at a time", 2);
+  if (Object.keys(rest).length) throw new Exit(`can't change ${Object.keys(rest).join(", ")}`, 2);
+  const text = (value: unknown, what: string) => {
+    if (value === undefined) return undefined;
+    if (typeof value !== "string" || !value.trim()) throw new Exit(`${what} can't be empty`, 2);
+    return value.trim();
+  };
+  if (rate !== undefined && rate !== null && !isRate(rate)) throw new Exit("that isn't a valid rate", 2);
+  if (status !== undefined && status !== "done" && status !== "in_progress") throw new Exit("that isn't a valid status", 2);
+  return { name: text(name, "Name"), project: text(project, "Project"), rate, status };
 }
 
 // --- Report ---

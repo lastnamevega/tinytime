@@ -9,15 +9,31 @@
 
 import { formatRate, parseRate, RATE_HINT, type Rate } from "../billing";
 import { formatElapsed } from "../cli";
-import { editKey, pickOptions, plural, resolveTime, statusText, taskOption, timeProblem, type Option } from "../editing";
 import {
+  bulkSummary,
+  changesAny,
+  inCommon,
+  pickOptions,
+  plural,
+  ratesText,
+  resolveTime,
+  statusText,
+  taskOption,
+  timeProblem,
+  type Option,
+} from "../editing";
+import {
+  byRecency,
   cloneCandidates,
+  editKey,
   elapsedMs,
   isRunning,
   pausedTasks,
   recentProjects,
   runningTasks,
+  withChanges,
   withStatus,
+  type BulkChanges,
   type Session,
   type Task,
 } from "../tasks";
@@ -502,6 +518,7 @@ function closeEditor(message: string[]) {
 }
 
 function editView(): Node {
+  if (bulk.originals) return bulkEditor(bulk.originals);
   if (!ed.draft || !ed.original) return taskPicker();
   return taskEditor(ed.draft, ed.original);
 }
@@ -509,27 +526,300 @@ function editView(): Node {
 function taskPicker(): Node {
   const tasks = state!.tasks;
   if (!tasks.length) return h("section", { class: "panel" }, h("p", {}, "There are no tasks to edit."));
-  const q = ed.query.trim().toLowerCase();
-  const options = pickOptions(tasks).filter(
-    (o) => !q || o.label.toLowerCase().includes(q) || (o.hint ?? "").toLowerCase().includes(q),
-  );
-  const list = h(
-    "div",
-    {},
-    choiceList(options, undefined, (id) => openTask(tasks.find((t) => t.id === id)!)),
-  );
+  for (const id of bulk.selected) if (!tasks.some((t) => t.id === id)) bulk.selected.delete(id);
+  // Only the list and the selection bar are redrawn, so the search box keeps
+  // its focus and the list its place.
+  const list = h("div", { class: "choices" });
+  const bar = h("div", { class: "row" });
+  const shownOptions = () => {
+    const q = ed.query.trim().toLowerCase();
+    return pickOptions(tasks).filter(
+      (o) => !q || o.label.toLowerCase().includes(q) || (o.hint ?? "").toLowerCase().includes(q),
+    );
+  };
+  let shown: Option[] = [];
+  const editSelected = h("button", { onclick: () => openBulk(tasks.filter((t) => bulk.selected.has(t.id))) });
+  const count = h("span", { class: "hint", "aria-live": "polite" });
+  const clear = h("button", { onclick: () => selectAll(false, [...bulk.selected]) }, "Clear selection");
+  const all = h("input", {
+    type: "checkbox",
+    onchange: () =>
+      selectAll(
+        all.checked,
+        shown.map((o) => o.value),
+      ),
+  });
+  bar.append(h("label", { class: "check" }, all, "Select all shown"), h("span", { style: "flex:1" }), count, clear, editSelected);
+
+  const drawBar = () => {
+    const n = bulk.selected.size;
+    const hidden = n - shown.filter((o) => bulk.selected.has(o.value)).length;
+    all.disabled = !shown.length;
+    all.checked = !!shown.length && hidden === n - shown.length;
+    all.indeterminate = !all.checked && n > hidden;
+    count.textContent =
+      n < 2 ? "Select 2 or more tasks to edit them together" : hidden ? `${hidden} selected but not shown by this search` : "";
+    clear.hidden = !n;
+    editSelected.textContent = n ? `Edit ${plural(n, "selected task")}` : "Edit selected tasks";
+    editSelected.disabled = n < 2;
+    editSelected.classList.toggle("primary", n >= 2);
+  };
+  const drawList = () => {
+    shown = shownOptions();
+    list.replaceChildren(
+      ...shown.map((o) =>
+        h(
+          "div",
+          { class: "pick" },
+          h("input", {
+            type: "checkbox",
+            "aria-label": `Select ${o.label}, ${o.hint}`,
+            checked: bulk.selected.has(o.value),
+            onchange: (e: Event) => {
+              if ((e.target as HTMLInputElement).checked) bulk.selected.add(o.value);
+              else bulk.selected.delete(o.value);
+              drawBar();
+            },
+          }),
+          h(
+            "button",
+            { type: "button", class: "choice", onclick: () => openTask(tasks.find((t) => t.id === o.value)!) },
+            h("span", {}, o.label),
+            h("span", { class: "hint" }, o.hint),
+          ),
+        ),
+      ),
+    );
+    drawBar();
+  };
+  const selectAll = (on: boolean, ids: string[]) => {
+    for (const id of ids) {
+      if (on) bulk.selected.add(id);
+      else bulk.selected.delete(id);
+    }
+    [...list.querySelectorAll("input")].forEach((box, i) => (box.checked = bulk.selected.has(shown[i]!.value)));
+    drawBar();
+  };
+  drawList();
   const search = h("input", {
     type: "text",
     placeholder: "Type to search",
     value: ed.query,
     oninput: (e: Event) => {
       ed.query = (e.target as HTMLInputElement).value;
-      const again = taskPicker() as HTMLElement;
-      list.replaceChildren(...Array.from(again.querySelector("div")!.childNodes));
+      drawList();
     },
   });
   queueMicrotask(() => search.focus());
-  return h("section", { class: "panel" }, h("h2", {}, "Edit which task?"), search, list);
+  return h("section", { class: "panel" }, h("h2", {}, "Edit which task?"), search, bar, list);
+}
+
+// Several tasks at once, as `tt edit --bulk`: everything but the times.
+
+const KEEP = "keep";
+const bulk = {
+  /** The ids ticked in the list. */
+  selected: new Set<string>(),
+  /** The tasks being edited, as they were when opened, most recent first. */
+  originals: undefined as Task[] | undefined,
+  /** The projects to choose from, as they were then: `project` is an index into them. */
+  projects: [] as string[],
+  name: "",
+  /** KEEP, NEW, or an index into `projects`. */
+  project: KEEP,
+  newProject: "",
+  /** KEEP or a Status. */
+  status: KEEP,
+  /** KEEP, "set" or "remove". */
+  rate: KEEP,
+  newRate: "",
+};
+
+function openBulk(tasks: Task[]) {
+  Object.assign(bulk, {
+    originals: byRecency(tasks),
+    projects: recentProjects(state!.tasks),
+    name: "",
+    project: KEEP,
+    newProject: "",
+    status: KEEP,
+    rate: KEEP,
+    newRate: "",
+  });
+  $("output").replaceChildren();
+  render();
+}
+
+/** The changes chosen so far, and what's wrong with them. */
+function bulkChanges(): { changes: BulkChanges; errors: { project: string; rate: string } } {
+  const changes: BulkChanges = {};
+  const errors = { project: "", rate: "" };
+  if (bulk.name.trim()) changes.name = bulk.name.trim();
+  if (bulk.project !== KEEP) {
+    const project = bulk.project === NEW ? bulk.newProject.trim() : bulk.projects[Number(bulk.project)];
+    if (project) changes.project = project;
+    else errors.project = "Project can't be empty";
+  }
+  if (bulk.status !== KEEP) changes.status = bulk.status as Task["status"];
+  if (bulk.rate === "remove") changes.rate = null;
+  if (bulk.rate === "set") {
+    const rate = bulk.newRate.trim() ? parseRate(bulk.newRate) : `Type a rate, ${RATE_HINT}`;
+    if (typeof rate === "string") errors.rate = rate;
+    else changes.rate = rate;
+  }
+  return { changes, errors };
+}
+
+function bulkEditor(originals: Task[]): Node {
+  const count = originals.length;
+  const head = h("h2");
+  const errors = { project: h("div", { class: "field-error" }), rate: h("div", { class: "field-error" }) };
+  const newProject = h("div", {}, textField("Project name", bulk, "newProject", { placeholder: "Project" }, () => sync()));
+  const newRate = h("div", {}, 
+    textField(
+      [`Rate for all (${RATE_HINT}) `, h("span", { class: "hint" }, "a flat rate is charged for each task")],
+      bulk,
+      "newRate",
+      {},
+      () => sync(),
+    ),
+  );
+  const actions = h("div", { class: "row" });
+  const preview = h("div", { class: "choices" });
+
+  const close = (message: string[], done = false) => {
+    bulk.originals = undefined;
+    // After cancelling, the selection stays, to try again.
+    if (done) bulk.selected.clear();
+    closeEditor(message);
+  };
+  const send = async (url: string, body: object) => {
+    for (const b of actions.querySelectorAll("button")) b.disabled = true; // until it's answered
+    try {
+      const tasks = originals.map(({ id, updatedAt }) => ({ id, updatedAt }));
+      close((await call(url, { tasks, ...body })).lines, true);
+    } catch (err) {
+      showOutput([(err as Error).message], true);
+    }
+    await refresh();
+    sync(); // enables the buttons again, even if the server couldn't be reached
+  };
+  const remove = async () => {
+    if (await ask(`Delete these ${count} tasks and all their time?`)) await send("/api/delete/bulk", {});
+  };
+
+  // Like the editor for one task, only these parts are redrawn while typing.
+  const sync = () => {
+    const now = new Date();
+    const { changes, errors: problems } = bulkChanges();
+    const drafts = originals.map((t) => withChanges(t, changes, now));
+    head.textContent = bulkSummary(drafts, now);
+    errors.project.textContent = problems.project;
+    errors.rate.textContent = problems.rate;
+    newProject.hidden = bulk.project !== NEW;
+    newRate.hidden = bulk.rate !== "set";
+    preview.replaceChildren(
+      ...drafts.flatMap((t) => pickOptions([t], now)).map((o, i) =>
+        h(
+          "div",
+          { class: "preview" },
+          h("span", {}, o.label),
+          h("span", { class: "hint" }, o.hint, drafts[i]!.rate && ` · ${formatRate(drafts[i]!.rate)}`),
+        ),
+      ),
+    );
+    const hasErrors = !!(problems.project || problems.rate);
+    const changed = hasErrors || changesAny(originals, changes, now);
+    actions.replaceChildren(
+      ...(changed
+        ? [
+            h("button", { class: "primary", disabled: hasErrors, onclick: () => send("/api/edit/bulk", { changes }) }, "Save changes"),
+            h("button", { onclick: () => close(["Cancelled. Nothing was changed."]) }, "Cancel"),
+          ]
+        : [
+            h("button", { class: "primary", onclick: () => close(["Nothing was changed."]) }, "Close"),
+            h("span", { class: "hint" }, "nothing changed"),
+          ]),
+      h("span", { style: "flex:1" }),
+      h("button", { class: "error", onclick: remove }, `Delete these ${count} tasks…`),
+    );
+  };
+
+  const choose = (label: string, key: "project" | "status" | "rate", options: Option[]) =>
+    labelFor(
+      label,
+      h(
+        "select",
+        {
+          onchange: (e: Event) => {
+            bulk[key] = (e.target as HTMLSelectElement).value;
+            sync();
+          },
+        },
+        options.map((o) => h("option", { value: o.value, selected: o.value === bulk[key] }, o.label)),
+      ),
+    );
+  /** "Each keeps its own", with what that is now. */
+  const keep = (now = "mixed") => ({ value: KEEP, label: `Each keeps its own (${now})` });
+
+  const fields = h(
+    "section",
+    { class: "panel" },
+    head,
+    h(
+      "div",
+      { class: "grid" },
+      h(
+        "div",
+        {},
+        textField("Task name", bulk, "name", { placeholder: keep(inCommon(originals, (t) => t.name)).label }, () => sync()),
+      ),
+      h(
+        "div",
+        {},
+        choose("Project", "project", [
+          keep(inCommon(originals, (t) => t.project)),
+          ...bulk.projects.map((p, i) => ({ value: String(i), label: p })),
+          { value: NEW, label: "New project…" },
+        ]),
+        newProject,
+        errors.project,
+      ),
+      h(
+        "div",
+        {},
+        choose("Status", "status", [
+          keep(inCommon(originals, statusText)),
+          { value: "done", label: `Mark all as done${originals.some(isRunning) ? " (stops the timer)" : ""}` },
+          { value: "in_progress", label: "Mark all as in progress" },
+        ]),
+      ),
+      h(
+        "div",
+        {},
+        choose("Billable rate", "rate", [
+          keep(ratesText(originals)),
+          { value: "set", label: "Set a rate for all…" },
+          { value: "remove", label: "Remove the rate from all" },
+        ]),
+        newRate,
+        errors.rate,
+      ),
+    ),
+  );
+  sync();
+  return h(
+    "div",
+    {},
+    fields,
+    h("section", { class: "panel" }, h("h2", {}, "Selected tasks ", h("span", { class: "hint" }, "with these changes")), preview),
+    h(
+      "section",
+      { class: "panel" },
+      actions,
+      h("p", { class: "hint" }, 'Nothing is saved until "Save changes". To change times, edit one task at a time.'),
+    ),
+  );
 }
 
 function taskEditor(draft: Task, original: Task): Node {

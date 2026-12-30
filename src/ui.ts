@@ -79,6 +79,22 @@ export async function openMenu(command: string, alternative?: string) {
     async search(message: string, options: Option[]) {
       return orCancel(await p.autocomplete({ message, options, maxItems: 10, placeholder: "Type to search" }));
     },
+    /**
+     * Like search, but Tab selects any number of tasks, at least one. The
+     * selection is kept while searching for more.
+     */
+    async searchMany(message: string, options: Option[], initialValues?: string[]) {
+      return orCancel(
+        await p.autocompleteMultiselect({
+          message,
+          options,
+          initialValues,
+          maxItems: 10,
+          placeholder: "Type to search",
+          required: true,
+        }),
+      );
+    },
     async text(message: string, what: string, initialValue?: string) {
       const typed = await p.text({
         message,

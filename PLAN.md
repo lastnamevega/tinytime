@@ -38,7 +38,7 @@ Go is the fallback if phases 1 and 2 show that Bun executables don't work well e
 | `tt resume` | Continues a paused task. |
 | `tt stop` | Stops the clock and sets the task to done. |
 | `tt status` | Shows the current task, its elapsed time, and its billable amount. |
-| `tt edit` | Changes a task's name, project, billable rate, status, or session timestamps, or deletes a mistake. |
+| `tt edit` | Changes a task's name, project, billable rate, status, or session timestamps, or deletes a mistake. With `--bulk`, does the same for 2 or more tasks at once, except the timestamps. |
 | `tt report` | Shows time and billable amounts per task and per project for a date range. |
 | `tt prompt` | Prints the current task and elapsed time for use in a shell prompt. |
 
@@ -225,5 +225,12 @@ In rough priority order:
 - Money is kept in whole cents. Hourly amounts are rounded per line, and totals add up the rounded amounts, so the lines of a report add up to its totals, whether combined or not.
 - Hourly rates bill the time inside the report's range, like sessions crossing its ends. A flat rate counts once, in a range with the day the task started, so reports for back-to-back periods never bill it twice. Other reports show $0.00 for it and the date it was counted.
 - A rate has to say `/hr` or `flat`: a bare `85` is refused rather than guessed.
+
+**Bulk editing, added after the MVP: built.** `tt edit --bulk`, and ticking tasks in the web app's Edit tab, change the name, project, billable rate, or status of 2 or more tasks, or delete them. Details:
+- Session times are left out, because only one task should be tracking time at any moment. The web app's API refuses them too.
+- It's an option rather than part of the `tt edit` list, so editing one task takes no extra keypresses.
+- Every field starts as "Each keeps its own", so tasks with different values aren't made the same by accident. Removing the rates is its own choice, not an empty box, for the same reason.
+- All the tasks are saved in one write, or none are if any of them changed or was deleted since it was listed. Tasks the changes make no difference to aren't written again.
+- Marking tasks done stops a running timer at the moment of saving. As with `tt edit`, nothing here starts a timer.
 
 Date shortcuts such as `--from monday` are worth adding if typing report dates gets tedious.

@@ -194,6 +194,78 @@ describe("edit and report", () => {
     expect(await tasks()).toEqual([]);
   });
 
+  test("bulk: changes several tasks, and says how many needed no change", async () => {
+    await seed(seedTask("A", 1), seedTask("B", 3, { project: "Website" }), seedTask("C", 5));
+    const r = await api("/api/edit/bulk", {
+      tasks: (await tasks()).slice(0, 2),
+      changes: { project: " Website ", rate: { type: "hourly", cents: 8500 } },
+    });
+    expect(r).toEqual({
+      status: 200,
+      data: {
+        lines: [
+          "Saved 2 tasks.",
+          "Paused: A · Website · 1:00:00 · $85.00 ($85.00/hr)",
+          "Paused: B · Website · 1:00:00 · $85.00 ($85.00/hr)",
+        ],
+      },
+    });
+    expect((await api("/api/edit/bulk", { tasks: await tasks(), changes: { project: "Website" } })).data.lines).toEqual([
+      "Saved 1 task. 2 tasks needed no change.",
+      "Paused: C · Website · 1:00:00",
+    ]);
+    expect((await api("/api/edit/bulk", { tasks: await tasks(), changes: {} })).data.lines).toEqual(["Nothing was changed."]);
+    expect((await api("/api/edit/bulk", { tasks: await tasks(), changes: { rate: null, status: "done" } })).data.lines[0]).toBe(
+      "Saved 3 tasks.",
+    );
+    for (const t of await tasks()) {
+      expect(t.status).toBe("done");
+      expect(t).not.toHaveProperty("rate");
+    }
+  });
+
+  test("bulk: refuses fewer than 2 tasks, times, and bad values, and changes nothing", async () => {
+    await seed(seedTask("A", 1), seedTask("B", 3));
+    const before = await tasks();
+    const [a] = before;
+    const error = async (list: unknown, changes: unknown) => {
+      const r = await api("/api/edit/bulk", { tasks: list, changes });
+      expect(r.status).toBe(400);
+      return r.data.error;
+    };
+    expect(await error([a], { name: "X" })).toBe("Select at least 2 tasks");
+    expect(await error([a, a], { name: "X" })).toBe("Select at least 2 tasks");
+    expect(await error("all", { name: "X" })).toBe("which tasks?");
+    expect(await error([a, null], { name: "X" })).toBe("which tasks?");
+    expect(await error(before, undefined)).toBe("which changes?");
+    expect(await error(before, { name: "X", sessions: [] })).toBe("times can only be changed on one task at a time");
+    expect(await error(before, { deleted: true })).toBe("can't change deleted");
+    expect(await error(before, { name: " " })).toBe("Name can't be empty");
+    expect(await error(before, { project: "" })).toBe("Project can't be empty");
+    expect(await error(before, { rate: "85/hr" })).toBe("that isn't a valid rate");
+    expect(await error(before, { status: "running" })).toBe("that isn't a valid status");
+    expect((await api("/api/delete/bulk", { tasks: [a] })).data.error).toBe("Select at least 2 tasks");
+    expect(await tasks()).toEqual(before);
+  });
+
+  test("bulk: all or nothing if one changed meanwhile, and deletes", async () => {
+    await seed(seedTask("A", 1), seedTask("B", 3), seedTask("C", 5));
+    const loaded = await tasks();
+    await api("/api/edit", { draft: { ...loaded[1], name: "B2" } });
+    const after = await tasks();
+    for (const [route, extra] of [["/api/edit/bulk", { changes: { name: "X" } }], ["/api/delete/bulk", {}]] as const) {
+      const r = await api(route, { tasks: loaded, ...extra });
+      expect(r).toMatchObject({ status: 409, data: { error: expect.stringContaining('"B2" changed meanwhile') } });
+    }
+    expect(await tasks()).toEqual(after);
+    expect((await api("/api/delete/bulk", { tasks: after.filter((t) => t.id !== "C") })).data.lines).toEqual([
+      "Deleted 2 tasks.",
+      "Deleted: A · Admin",
+      "Deleted: B2 · Admin",
+    ]);
+    expect((await tasks()).map((t) => t.id)).toEqual(["C"]);
+  });
+
   test("report: empty start is the first entry, empty end is today", async () => {
     await seed(seedTask("A", 1, { rate: { type: "hourly", cents: 8500 } }));
     const r = await api("/api/report", { from: "", to: "", combined: false });

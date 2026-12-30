@@ -78,6 +78,7 @@ To try things out without touching your real data, set `TT_DATA_DIR` to another 
 | `tt start --at 9:15`, `tt stop --ago 20m` | For forgotten timers: `start`, `pause`, `resume`, and `stop` can take effect at an earlier time. See below. |
 | `tt status` | Show the current task, its total time, and its billable amount, if it has a rate |
 | `tt edit` | Choose a task, then rename it, change its project, billable rate, or status, change, add, or delete its sessions, or delete it. Times are typed in local time, with or without a date: `2:30 PM`, `2pm`, or `2026-12-10 2:30 PM`. Without AM or PM, a time is read as 24-hour (`14:30`). Nothing is saved until "Save changes". |
+| `tt edit --bulk` | The same for 2 or more tasks at once, except their times (see [Several tasks at once](#several-tasks-at-once)) |
 | `tt report` | Show time and billable amounts per task and per project. Asks for the first and last day, both prefilled with today. Clear the first to start from the first entry. |
 | `tt report --from 2026-10-01 --to 2026-12-31` | The same without asking. Both days are included. Without `--to` it ends today; without `--from` it starts at the first entry. |
 | `tt report --combined` | Add tasks with the same name and project together. Works with or without dates. Otherwise each task has its own line. |
@@ -123,6 +124,24 @@ Report: 2026-12-01 to 2026-12-31
 - A flat rate counts once, in a report that includes the day the task started, so monthly reports never bill it twice. In a later report, the task's amount is $0.00 and it says when the rate was counted: `($500.00 flat, counted on 2026-11-28)`.
 - An hourly amount is the time shown on its line, rounded to the nearest second, times its rate, then rounded to the nearest cent. You can check a line by hand: $85.00/hr for `1:30:40` is $128.44. The same goes for a `--combined` line, which lists every rate among its tasks and prices the time at each rate separately.
 - Project and total lines add up the lines below them, both time and amount, so they always add up exactly. Because each line is rounded to the cent, a project or total amount can differ by up to half a cent per line from its time times the rate. For the same reason, a report's total can differ by a few cents with and without `--combined`.
+
+### Several tasks at once
+
+`tt edit --bulk` makes the same changes to 2 or more tasks, or deletes them. Type to search, and press Tab to select a task; Space works too, after moving with ↑ or ↓. Selected tasks stay selected while you search for others. Press Enter once all of them are selected.
+
+| Change | What it does to the selected tasks |
+|---|---|
+| Rename | Gives them all the same name |
+| Change project | Moves them all to one project |
+| Change status | Marks them all as done, which stops the timer if it's running on one of them, or all as in progress, which never starts it |
+| Change billable rate | Sets one rate for all, or removes the rate from all. A flat rate is charged for each task, not shared between them. |
+| Delete these tasks… | Deletes them all, after asking |
+
+- Whatever you don't change stays as it is on each task. To take back a choice before saving, choose "Each keeps its own", or for the name, clear the box.
+- Times can't be changed in bulk, because only one task should be tracking time at any moment. Use `tt edit` for each task instead.
+- Nothing is saved until "Save changes", and then either every task is saved or none are. If one of them changed meanwhile, for example on another computer, `tt` names it and saves nothing.
+
+In the web app, tick the tasks in the Edit tab.
 
 ### Forgotten timers: `--at` and `--ago`
 
@@ -193,7 +212,7 @@ With a prompt tool such as Starship or Oh My Posh, call `tt prompt` from one of 
 | Tab | `tt` commands |
 |---|---|
 | Track | `status`, `start`, `pause`, `resume`, `stop`, with `--at` and `--ago` |
-| Edit | `edit`: rename, change the project, billable rate, status, or sessions, or delete a task. Nothing is saved until "Save changes". |
+| Edit | `edit`: rename, change the project, billable rate, status, or sessions, or delete a task. Tick 2 or more tasks to change all but their sessions, or delete them, together (`edit --bulk`). Nothing is saved until "Save changes". |
 | Report | `report`, with the first and last day and "combined" |
 | Setup | `setup`. Before setup, Track, Edit, and Report show it first, like `tt`'s first run. |
 | Prompt | `prompt`, and the `init` code for each shell |
@@ -234,8 +253,8 @@ TT_BIN=./dist/tt bun test   # run the end-to-end tests against a compiled binary
 | `src/config.ts` | The local settings file, and where the data is |
 | `src/prompt.ts` | `tt prompt` |
 | `src/shells.ts` | `tt init`: the prompt setup for fish, bash, and PowerShell |
-| `src/edit.ts` | `tt edit` and its menus |
-| `src/editing.ts` | The pure parts of `tt edit` (task lists, reading typed times), shared with the web app |
+| `src/edit.ts` | `tt edit` and `tt edit --bulk`, and their menus |
+| `src/editing.ts` | The pure parts of `tt edit` (task lists, summaries of several tasks, reading typed times), shared with the web app |
 | `src/report.ts` | `tt report`: its form, date ranges, totals, and output |
 | `src/ui.ts` | Shared menu wrapper, output, and saving |
 | `src/time.ts` | Showing and parsing local times, dates, and durations |

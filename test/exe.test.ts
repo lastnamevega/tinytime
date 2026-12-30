@@ -280,8 +280,15 @@ describe("tracking without menus", () => {
       expect(r.code).toBe(2);
       expect(r.err).toContain("interactive terminal");
     }
+    expect(run(["edit", "--bulk"])).toMatchObject({ code: 2, err: expect.stringContaining("edit --bulk needs an interactive terminal") });
     expect((await saved()).every((t) => t.sessions.length === 1 && t.status === "in_progress")).toBe(true);
   });
+
+  test("edit --bulk needs at least 2 tasks to choose from", async () => {
+    expect(run(["edit", "--bulk"])).toMatchObject({ code: 1, err: "tt: there are no tasks to edit\n" });
+    await seed(seedTask("A", "Admin", 1));
+    expect(run(["edit", "--bulk"])).toMatchObject({ code: 1, err: expect.stringContaining("only one task") });
+  }, 30_000);
 
   test("report with dates, and its errors", async () => {
     // Compiled executables ignore TZ on Windows and use the system's zone, so
@@ -772,6 +779,133 @@ describe.skipIf(process.platform === "win32")("interactive menus (PTY)", () => {
         ["edit"],
       );
       expect(r.code).toBe(130);
+    }, 20_000);
+  });
+
+  describe("edit --bulk", () => {
+    const TAB = "\t";
+    /** Selects A and B by searching for each. */
+    const selectAB = [
+      { waitFor: "Edit which tasks?", send: "Task A" },
+      { waitFor: "1 match", send: TAB },
+      { waitFor: "◼ ▶ Task A", send: "\x7fB" },
+      { waitFor: "◻ Task B", send: TAB },
+      { waitFor: "◼ Task B", send: KEY.enter },
+    ];
+    const seedABC = async () => {
+      const start = new Date(Date.now() - 3_600_000).toISOString();
+      const list = [
+        seedTask("Task A", "Admin", 0, { sessions: [{ start, end: null }] }),
+        seedTask("Task B", "Website", 2, { rate: { type: "hourly", cents: 8500 } }),
+        seedTask("Task C", "Admin", 4),
+      ];
+      await seed(...list);
+      return list;
+    };
+    const byId = async () => Object.fromEntries((await saved()).map((t) => [t.id, t]));
+
+    test("name, project, status, and rate are changed on the selected tasks only, and there are no times", async () => {
+      const [a, b, c] = await seedABC();
+      const r = await drive(
+        [
+          ...selectAB,
+          { waitFor: "2 tasks · 2 projects · mixed statuses", send: KEY.enter },
+          { waitFor: "Name for all 2 tasks", send: "Merged" },
+          { waitFor: "Merged", send: KEY.enter },
+          { waitFor: "● Save changes", send: KEY.down.repeat(2) },
+          { waitFor: "● Change project", send: KEY.enter },
+          { waitFor: "● Choose a project for all", send: KEY.enter },
+          { waitFor: "New project", send: KEY.up },
+          { waitFor: "● New project", send: KEY.enter },
+          { waitFor: "Project name", send: "Client" },
+          { waitFor: "Client", send: KEY.enter },
+          { waitFor: "● Save changes", send: KEY.up.repeat(3) },
+          { waitFor: "● Change status", send: KEY.enter },
+          { waitFor: "● Mark all as done (stops the timer)", send: KEY.enter },
+          { waitFor: "● Save changes", send: KEY.up.repeat(2) },
+          { waitFor: "● Change billable rate", send: KEY.enter },
+          { waitFor: "● Set a rate for all", send: KEY.enter },
+          { waitFor: "Billable rate for all", send: "500" },
+          { waitFor: "500", send: KEY.enter },
+          { waitFor: "needs to say /hr or flat", send: " flat" },
+          { waitFor: "500 flat", send: KEY.enter },
+          { waitFor: "● Save changes", send: KEY.enter },
+        ],
+        ["edit", "--bulk"],
+      );
+      expect(r.code).toBe(0);
+      expect(r.screen).toContain("2 tasks · Client · done · 2:00");
+      expect(r.screen).not.toContain("Change times");
+      expect(r.after).toContain("Saved 2 tasks.");
+      expect(r.after).toContain("✔ Done: Merged · Client · 1:00 · $500.00 flat");
+      const now = await byId();
+      const changed = { name: "Merged", project: "Client", status: "done", rate: { type: "flat", cents: 50000 } };
+      expect(now["Task A"]).toMatchObject({ ...changed, sessions: [{ start: a!.sessions[0]!.start, end: expect.any(String) }] });
+      expect(now["Task B"]).toMatchObject({ ...changed, sessions: b!.sessions });
+      expect(now["Task C"]).toEqual(c!);
+    }, 30_000);
+
+    test("one task isn't enough; a choice can be taken back; Esc discards every change", async () => {
+      const before = await seedABC();
+      const r = await drive(
+        [
+          ...selectAB.slice(0, 2),
+          { waitFor: "◼ ▶ Task A", send: KEY.enter },
+          { waitFor: "◼ ▶ Task A", send: "Task B" }, // asked again, with Task A still selected
+          { waitFor: "◻ Task B", send: TAB },
+          { waitFor: "◼ Task B", send: KEY.enter },
+          { waitFor: "2 tasks", send: KEY.down.repeat(3) },
+          { waitFor: "● Change billable rate (mixed)", send: KEY.enter },
+          { waitFor: "● Set a rate for all", send: KEY.down },
+          { waitFor: "● Remove the rate from all", send: KEY.enter },
+          { waitFor: "● Save changes", send: KEY.up.repeat(2) },
+          { waitFor: "● Change billable rate (none)", send: KEY.enter },
+          { waitFor: "● Remove the rate from all", send: KEY.down },
+          { waitFor: "● Each keeps its own", send: KEY.enter },
+          { waitFor: "Close", send: KEY.esc }, // nothing is left to save
+        ],
+        ["edit", "--bulk"],
+      );
+      expect(r.code).toBe(130);
+      expect(r.screen).toContain("Select at least 2 tasks");
+      expect(r.after).toContain("Cancelled. Nothing was changed.");
+      expect(await saved()).toEqual(before);
+    }, 30_000);
+
+    test("delete several tasks after confirming", async () => {
+      await seedABC();
+      const r = await drive(
+        [
+          ...selectAB,
+          { waitFor: "2 tasks", send: KEY.down.repeat(4) },
+          { waitFor: "● Delete these 2 tasks", send: KEY.enter },
+          { waitFor: "Delete these 2 tasks and all their time?", send: KEY.left },
+          { waitFor: "● Yes", send: KEY.enter },
+        ],
+        ["edit", "--bulk"],
+      );
+      expect(r.code).toBe(0);
+      expect(r.after).toContain("Deleted 2 tasks.");
+      expect((await saved()).map((t) => t.name)).toEqual(["Task C"]);
+    }, 20_000);
+
+    test("if one of them changes meanwhile, nothing is saved", async () => {
+      const [a, b, c] = await seedABC();
+      const elsewhere = { ...b!, name: "Changed elsewhere", updatedAt: new Date().toISOString() };
+      const r = await drive(
+        [
+          ...selectAB,
+          { waitFor: "2 tasks", send: KEY.enter },
+          { waitFor: "Name for all 2 tasks", send: "Mine" },
+          { waitFor: "Mine", send: KEY.enter },
+          { waitFor: "● Save changes", send: KEY.enter },
+        ],
+        ["edit", "--bulk"],
+        async () => void (await seed(a!, elsewhere, c!)),
+      );
+      expect(r.code).toBe(1);
+      expect(r.after).toContain('"Changed elsewhere" changed meanwhile');
+      expect(await saved()).toEqual([a!, elsewhere, c!]);
     }, 20_000);
   });
 

@@ -2,8 +2,19 @@
 // read and checked. Shared by the CLI (src/edit.ts) and the web app, so both
 // imports nothing with file access.
 
+import { formatRate } from "./billing";
 import { formatElapsed } from "./cli";
-import { byRecency, elapsedMs, isRunning, sessionProblem, type Session, type Task } from "./tasks";
+import {
+  byRecency,
+  editKey,
+  elapsedMs,
+  isRunning,
+  sessionProblem,
+  withChanges,
+  type BulkChanges,
+  type Session,
+  type Task,
+} from "./tasks";
 import { formatDate, formatDateTime, formatLocal, parseLocalTime } from "./time";
 
 export type Option = { value: string; label: string; hint?: string };
@@ -33,8 +44,35 @@ export function taskOption(t: Task, now: Date): Option {
 
 export const statusText = (t: Task) => (isRunning(t) ? "running" : t.status === "done" ? "done" : "paused");
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-/** Whether a draft differs from the task it was loaded from. */
-export const editKey = (t: Task) => JSON.stringify([t.name, t.project, t.rate, t.status, t.sessions]);
+
+// --- Several tasks at once (tt edit --bulk) ---
+
+/** What every task has in common, or undefined if they differ. */
+export function inCommon<T>(tasks: Task[], get: (t: Task) => T): T | undefined {
+  const values = tasks.map(get);
+  return values.every((v) => v === values[0]) ? values[0] : undefined;
+}
+
+/** The rates of several tasks, as "$85.00/hr", "none", or "mixed". */
+export const ratesText = (tasks: Task[]) => inCommon(tasks, (t) => (t.rate ? formatRate(t.rate) : "none")) ?? "mixed";
+
+/** Several tasks in one line, as "3 tasks · Website · paused · 4:30:00". */
+export function bulkSummary(tasks: Task[], now: Date): string {
+  const project = inCommon(tasks, (t) => t.project) ?? plural(new Set(tasks.map((t) => t.project)).size, "project");
+  const status = inCommon(tasks, statusText) ?? "mixed statuses";
+  const total = tasks.reduce((sum, t) => sum + elapsedMs(t, now), 0);
+  return `${plural(tasks.length, "task")} · ${project} · ${status} · ${formatElapsed(total)}`;
+}
+
+/** Whether the changes make a difference to any of the tasks. */
+export const changesAny = (tasks: Task[], changes: BulkChanges, now: Date) =>
+  tasks.some((t) => editKey(withChanges(t, changes, now)) !== editKey(t));
+
+/** A long list cut to its first lines, so it doesn't fill the screen. */
+export const firstLines = (lines: string[], max = 10) =>
+  lines.length <= max ? lines : [...lines.slice(0, max), `…and ${lines.length - max} more`];
+
+// --- Times ---
 
 /**
  * A typed time as UTC ISO, or an error. `current` is shown as

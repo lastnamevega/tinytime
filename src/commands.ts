@@ -3,9 +3,16 @@
 // Loaded with a dynamic import so `tt prompt` never evaluates it.
 
 import { formatRate } from "./billing";
-import { formatElapsed, type ReportOptions, type SetupOptions, type TrackingCommand, type TrackOptions } from "./cli";
+import {
+  formatElapsed,
+  type EditOptions,
+  type ReportOptions,
+  type SetupOptions,
+  type TrackingCommand,
+  type TrackOptions,
+} from "./cli";
 import { dataLocation } from "./config";
-import { edit } from "./edit";
+import { bulkEdit, edit } from "./edit";
 import { report } from "./report";
 import { firstRun, runSetup } from "./setup";
 import { loadTasks } from "./store";
@@ -24,7 +31,7 @@ import {
 import { formatLocal, parseDuration, parseLocalTime } from "./time";
 import { askRate, chooseProject, commit, describe, Exit, openMenu, print, taskOptions } from "./ui";
 
-type Run = (tasks: Task[], at: Date | undefined) => Promise<void> | void;
+type Run = (tasks: Task[], at: Date | undefined, options: EditOptions) => Promise<void> | void;
 
 const COMMANDS: Record<TrackingCommand, Run> = {
   start,
@@ -32,13 +39,13 @@ const COMMANDS: Record<TrackingCommand, Run> = {
   resume,
   stop,
   status,
-  edit,
+  edit: (tasks, _at, { bulk }) => (bulk ? bulkEdit(tasks) : edit(tasks)),
 };
 
-export const runTracking = (command: TrackingCommand, options: TrackOptions) =>
+export const runTracking = (command: TrackingCommand, options: TrackOptions & EditOptions) =>
   withTasks(async (tasks) => {
     const at = effectiveTime(options, new Date());
-    await COMMANDS[command](tasks, at);
+    await COMMANDS[command](tasks, at, options);
   });
 export const runReport = (options: ReportOptions) => withTasks((tasks) => report(tasks, options));
 export const runSetupCommand = (options: SetupOptions) => handleExit(() => runSetup(options));

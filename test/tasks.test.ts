@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { taskOption } from "../src/editing";
+import { bulkSummary, changesAny, firstLines, inCommon, ratesText, taskOption } from "../src/editing";
 import {
   byRecency,
   cloneCandidates,
   deleteTask,
+  deleteTasks,
   editTask,
+  editTasks,
   elapsedMs,
   finishTask,
   isPaused,
@@ -19,6 +21,7 @@ import {
   runningTasks,
   sessionProblem,
   startTask,
+  withChanges,
   withStatus,
   type Session,
   type Task,
@@ -353,6 +356,80 @@ describe("corrections", () => {
     const edited = task("a", ["09:00-10:00"]);
     const tasks = [edited, task("b", ["09:30-09:45"]), task("c", ["10:00-11:00"]), task("d", ["08:00-"])];
     expect(overlappingTasks(tasks, edited, at("12:00")).map((t) => t.id)).toEqual(["b", "d"]);
+  });
+});
+
+describe("several tasks at once (tt edit --bulk)", () => {
+  const a = task("a", ["09:00-10:00"], { rate: HOURLY });
+  const b = task("b", ["10:00-11:00"], { project: "Admin", status: "done" });
+  const c = task("c", ["11:00-"]);
+  const now = at("12:00");
+  const stamp = now.toISOString();
+
+  test("every field can be changed together, and the tasks not chosen are left alone", () => {
+    const flat = { type: "flat", cents: 50000 } as const;
+    const changes = editTasks([a, b, c], [a, b], { name: "Same", project: "New", rate: flat, status: "done" }, now);
+    const changed = { name: "Same", project: "New", rate: flat, status: "done", updatedAt: stamp } as const;
+    expect(changes).toEqual([{ ...a, ...changed }, { ...b, ...changed }]);
+    expect(apply([a, b, c], changes)).toContainEqual(c);
+  });
+
+  test("what's left out stays each task's own, including the times and a running timer", () => {
+    const changes = editTasks([a, b, c], [a, b, c], { name: "Same" }, now);
+    expect(changes).toEqual([a, b, c].map((t) => ({ ...t, name: "Same", updatedAt: stamp })));
+    expect(runningTasks(changes).map((t) => t.id)).toEqual(["c"]);
+  });
+
+  test("a rate of null removes it; tasks without a difference aren't saved again", () => {
+    const changes = editTasks([a, b, c], [a, b, c], { rate: null }, now);
+    expect(changes.map((t) => t.id)).toEqual(["a"]);
+    expect(JSON.parse(line(changes[0]!))).not.toHaveProperty("rate");
+    expect(editTasks([a, c], [a, c], { project: "Website" }, now)).toEqual([]);
+  });
+
+  test("marking done stops a running timer; marking in progress never starts one", () => {
+    const done = editTasks([a, b, c], [a, b, c], { status: "done" }, now);
+    expect(done.map((t) => t.id)).toEqual(["a", "c"]); // b was done already
+    expect(done[1]!.sessions).toEqual([{ start: at("11:00").toISOString(), end: stamp }]);
+    expect(done[0]!.sessions).toEqual(a.sessions);
+    const open = apply([a, b, c], editTasks([a, b, c], [a, b, c], { status: "in_progress" }, now));
+    expect(runningTasks(open).map((t) => t.id)).toEqual(["c"]);
+    expect(pausedTasks(open).map((t) => t.id).sort()).toEqual(["a", "b"]);
+  });
+
+  test("if any of them changed or was deleted meanwhile, none are saved", () => {
+    const elsewhere = { ...b, name: "Invoices", updatedAt: at("11:30").toISOString() };
+    expect(() => editTasks([a, elsewhere], [a, b], { name: "X" }, now)).toThrow('"Invoices" changed meanwhile');
+    expect(() => editTasks([a], [a, b], { name: "X" }, now)).toThrow("one of those tasks was deleted meanwhile");
+    expect(() => deleteTasks([a, elsewhere], [a, b], now)).toThrow('"Invoices" changed meanwhile');
+    // Even if the changes make no difference to the one that changed.
+    expect(() => editTasks([a, elsewhere], [a, b], { status: "done" }, now)).toThrow("changed meanwhile");
+  });
+
+  test("deleting appends a deleted copy of each", () => {
+    const changes = deleteTasks([a, b, c], [a, c], now);
+    expect(changes).toEqual([a, c].map((t) => ({ ...t, deleted: true, updatedAt: stamp })));
+    expect(apply([a, b, c], changes)).toEqual([b]);
+  });
+
+  test("the summary and hints say what the tasks have in common", () => {
+    expect(bulkSummary([a, b, c], now)).toBe("3 tasks · 2 projects · mixed statuses · 3:00:00");
+    expect(bulkSummary([a, { ...a, id: "d" }], now)).toBe("2 tasks · Website · paused · 2:00:00");
+    expect(inCommon([a, c], (t) => t.project)).toBe("Website");
+    expect(inCommon([a, b], (t) => t.project)).toBeUndefined();
+    expect([ratesText([a, b]), ratesText([b, c]), ratesText([a, a])]).toEqual(["mixed", "none", "$85.00/hr"]);
+  });
+
+  test("changesAny: only a difference to some task counts", () => {
+    expect(changesAny([a, b], {}, now)).toBe(false);
+    expect(changesAny([a, c], { project: "Website" }, now)).toBe(false);
+    expect(changesAny([a, b], { project: "Website" }, now)).toBe(true);
+    expect(withChanges(a, {}, now)).toEqual(a);
+  });
+
+  test("firstLines cuts only long lists", () => {
+    expect(firstLines(["1", "2"], 2)).toEqual(["1", "2"]);
+    expect(firstLines(["1", "2", "3", "4"], 2)).toEqual(["1", "2", "…and 2 more"]);
   });
 });
 

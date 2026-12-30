@@ -58,6 +58,7 @@ These commands are used in the tests:
 | `tt bench [N]` | Runs `tt prompt` N times and prints min, median, p95, and max. |
 | `tt doctor` | Shows the OS, shell, terminal, TTY, locale, time zone, settings file, data file, and a Unicode test line. |
 | `tt edit` | Fixes a task's name, project, billable rate, status, or times, or deletes it. Used in section 7. **It saves data** too. |
+| `tt edit --bulk` | Changes the name, project, billable rate, or status of 2 or more tasks at once, or deletes them. Used in section 7. **It saves data** too. |
 | `tt report` | Shows time and billable amounts per task and per project for a date range. Used in section 8. |
 | `tt version`, `--version`, `-v` | Prints the version |
 | `tt help`, `--help`, `-h` | Prints the help. So does `tt` with no arguments. |
@@ -330,6 +331,23 @@ This checks the Phase 4 "Done when" item: any mistake can be fixed without openi
 | E12 | Make a few changes, then press Esc | "Cancelled. Nothing was changed." and the task is as before |
 | E13 | Change billable rate → type `85` → Enter, then `85/hr` → Enter, then "Save changes" | A bare number is refused and the box stays open. `Saved.` shows the amount and `($85.00/hr)`. |
 | E14 | Change billable rate again, clear the box → Enter, then "Save changes" | `Saved.` shows no amount, and neither does `tt report` |
+
+### Several tasks at once
+
+On Linux and macOS, PTY tests cover `tt edit --bulk`. They can't run on Windows, so B1 to B6 are required there. The web app's API is tested, but its page isn't, so B7 to B10 are by hand everywhere. Use a [scratch data folder](#use-a-scratch-data-folder) with at least 4 tasks, in 2 projects, one of them running.
+
+| # | Steps | Expected |
+|---|---|---|
+| B1 | `tt edit --bulk`, type part of a name → Tab, clear the search, type another → Tab | Both are ticked, and the first stays ticked while searching |
+| B2 | Select only one task → Enter | "Select at least 2 tasks", and the list opens again with that task still ticked |
+| B3 | Select tasks from both projects, one of them running → Enter | The menu shows the number of tasks, `2 projects`, and their total time. There's no "Change times". |
+| B4 | Change project → Choose a project for all…, then Change status → Mark all as done, then "Save changes" | `Saved` with the number of tasks and a line for each. Their names and rates are as before, and `tt status` shows no timer running. |
+| B5 | Change billable rate → Remove the rate from all, then Change billable rate → Each keeps its own | The menu offers "Close" again, since nothing would change |
+| B6 | Delete these tasks… → Yes | `Deleted` with the number of tasks and a line for each. The other tasks are still there. |
+| B7 | `tt web` → Edit: tick one task, then another | "Edit 2 selected tasks" can be used from the second one on. Clicking a task's name still opens only that task. |
+| B8 | Tick a task, search for others, then "Select all shown" | Only the tasks shown are added, and it says how many selected ones aren't shown |
+| B9 | Edit the selected tasks: choose a project, a status, and "Set a rate for all…" | The list below shows each task with the changes. "Save changes" can't be used until a valid rate is typed. |
+| B10 | With the selected tasks open, change one with `tt edit` in a terminal, then "Save changes" | An error names that task, and nothing is saved. After "Cancel", the same tasks are still ticked. |
 
 ## 8. Phase 5: reports
 

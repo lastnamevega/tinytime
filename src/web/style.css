@@ -177,9 +177,42 @@ button:disabled {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
-.choice .hint {
+.choice .hint,
+.preview .hint {
   margin-left: auto;
   text-align: right;
+}
+/* A task in "Edit": a checkbox to select it, and a button to open it. */
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 8px;
+}
+.pick .choice {
+  flex: 1;
+  min-width: 0;
+}
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding-left: 8px;
+  font-weight: normal;
+}
+input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.preview {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 3px 0;
 }
 .error {
   color: var(--error);

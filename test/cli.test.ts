@@ -23,6 +23,13 @@ describe("parseArgs", () => {
     }
   });
 
+  test("edit --bulk", () => {
+    expect(parseArgs(["edit", "--bulk"])).toEqual({ kind: "track", command: "edit", options: { bulk: true } });
+    for (const bad of [["edit", "--bulk=yes"], ["edit", "--bulk", "Some name"], ["edit", "--bulk", "--at", "9:15"], ["stop", "--bulk"], ["status", "--bulk"]]) {
+      expect(parseArgs(bad)).toMatchObject({ kind: "error", message: expect.stringMatching(new RegExp(`^${bad[0]}: unexpected argument`)) });
+    }
+  });
+
   test("setup and init", () => {
     expect(parseArgs(["setup"])).toEqual({ kind: "setup", options: {} });
     expect(parseArgs(["setup", "--folder", "~/Dropbox/tt", "--name=laptop"])).toEqual({

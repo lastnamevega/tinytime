@@ -250,15 +250,28 @@ export function withStatus(task: Task, status: Status, now: Date): Task {
   return { ...task, status, sessions: status === "done" ? closeSessions(task, now) : task.sessions };
 }
 
-/** The task as it is now, or an error if it changed since `draft` was loaded. */
-function unchangedSince(tasks: Task[], draft: Pick<Task, "id" | "updatedAt">): Task {
+/** Which copy of a task was loaded, to notice if it changed since. */
+export type TaskCopy = Pick<Task, "id" | "updatedAt">;
+
+/**
+ * The task as it is now, or an error if it changed since `draft` was loaded.
+ * If it's one of `several`, the error says which.
+ */
+function unchangedSince(tasks: Task[], draft: TaskCopy, several = false): Task {
   const current = tasks.find((t) => t.id === draft.id);
-  if (!current) throw new Error("that task was deleted meanwhile, probably on another computer. Nothing was saved.");
+  if (!current) {
+    const which = several ? "one of those tasks" : "that task";
+    throw new Error(`${which} was deleted meanwhile, probably on another computer. Nothing was saved.`);
+  }
   if (current.updatedAt !== draft.updatedAt) {
-    throw new Error("that task changed meanwhile, probably on another computer. Nothing was saved.");
+    const which = several ? `"${current.name}"` : "that task";
+    throw new Error(`${which} changed meanwhile, probably on another computer. Nothing was saved.`);
   }
   return current;
 }
+
+/** Whether a draft differs from the task it was loaded from. */
+export const editKey = (t: Task) => JSON.stringify([t.name, t.project, t.rate, t.status, t.sessions]);
 
 /**
  * Saves an edited copy of a task. `draft.updatedAt` must still be the task's
@@ -277,8 +290,50 @@ export function editTask(tasks: Task[], draft: Task, now: Date): Task[] {
 }
 
 /** Deletes a task, unless it changed since it was loaded. */
-export function deleteTask(tasks: Task[], draft: Pick<Task, "id" | "updatedAt">, now: Date): Task[] {
+export function deleteTask(tasks: Task[], draft: TaskCopy, now: Date): Task[] {
   return [update(unchangedSince(tasks, draft), { deleted: true }, now)];
+}
+
+/**
+ * What to change on several tasks at once (tt edit --bulk). Each task keeps
+ * its own value of anything left out. There are no sessions here: only one
+ * task is worked on at a time, so the same times never belong to several.
+ */
+export interface BulkChanges {
+  name?: string;
+  project?: string;
+  /** null removes the rate. */
+  rate?: Rate | null;
+  status?: Status;
+}
+
+/** A draft of one task with the changes. Done ends a running session now. */
+export function withChanges(task: Task, { name, project, rate, status }: BulkChanges, now: Date): Task {
+  const draft: Task = {
+    ...task,
+    name: name ?? task.name,
+    project: project ?? task.project,
+    rate: rate === undefined ? task.rate : (rate ?? undefined),
+  };
+  return status ? withStatus(draft, status, now) : draft;
+}
+
+/**
+ * Changes several tasks, or none of them if any changed since it was loaded.
+ * Tasks the changes make no difference to are left out.
+ */
+export function editTasks(tasks: Task[], loaded: TaskCopy[], changes: BulkChanges, now: Date): Task[] {
+  return loaded
+    .map((l) => unchangedSince(tasks, l, true))
+    .flatMap((current) => {
+      const draft = withChanges(current, changes, now);
+      return editKey(draft) === editKey(current) ? [] : [update(current, draft, now)];
+    });
+}
+
+/** Deletes several tasks, or none of them if any changed since it was loaded. */
+export function deleteTasks(tasks: Task[], loaded: TaskCopy[], now: Date): Task[] {
+  return loaded.map((l) => update(unchangedSince(tasks, l, true), { deleted: true }, now));
 }
 
 /** Other tasks with time that overlaps this one's, for a warning. */
